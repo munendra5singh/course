@@ -1,0 +1,557 @@
+/**
+ * FreeCourseHub - YouTube URL Parser & In-Site Course Player Helpers
+ * Supports standard watch URLs, Shorts, youtu.be, embed, and playlist URLs.
+ */
+(function (global) {
+    "use strict";
+
+    /**
+     * Extracts YouTube video ID and/or playlist ID from any YouTube URL format.
+     * @param {string} rawUrl
+     * @returns {{
+     *   isYouTube: boolean,
+     *   videoId: string|null,
+     *   playlistId: string|null,
+     *   embedUrl: string|null,
+     *   type: 'video'|'playlist'|null
+     * }}
+     */
+    function parseYouTubeUrl(rawUrl) {
+        const empty = {
+            isYouTube: false,
+            videoId: null,
+            playlistId: null,
+            embedUrl: null,
+            type: null
+        };
+
+        if (!rawUrl || typeof rawUrl !== "string") return empty;
+
+        let url;
+        try {
+            url = new URL(rawUrl.trim());
+        } catch (e) {
+            return empty;
+        }
+
+        const host = url.hostname.replace(/^www\./i, "").toLowerCase();
+        const isYouTubeHost =
+            host === "youtube.com" ||
+            host === "m.youtube.com" ||
+            host === "music.youtube.com" ||
+            host === "youtu.be" ||
+            host === "youtube-nocookie.com";
+
+        if (!isYouTubeHost) return empty;
+
+        let videoId = null;
+        const playlistId = sanitizeId(url.searchParams.get("list"));
+
+        if (host === "youtu.be") {
+            const seg = url.pathname.split("/").filter(Boolean)[0];
+            videoId = sanitizeId(seg);
+        } else {
+            const pathParts = url.pathname.split("/").filter(Boolean);
+            if (url.pathname === "/watch" || url.searchParams.has("v")) {
+                videoId = sanitizeId(url.searchParams.get("v"));
+            } else if (pathParts[0] === "shorts" && pathParts[1]) {
+                videoId = sanitizeId(pathParts[1]);
+            } else if (pathParts[0] === "embed" && pathParts[1] && pathParts[1] !== "videoseries") {
+                videoId = sanitizeId(pathParts[1]);
+            } else if (pathParts[0] === "live" && pathParts[1]) {
+                videoId = sanitizeId(pathParts[1]);
+            }
+        }
+
+        if (!videoId && !playlistId) return empty;
+
+        let embedUrl = null;
+        let type = null;
+
+        if (videoId) {
+            embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId);
+            if (playlistId) {
+                embedUrl += "?list=" + encodeURIComponent(playlistId);
+            }
+            type = playlistId ? "playlist" : "video";
+        } else if (playlistId) {
+            embedUrl = "https://www.youtube.com/embed/videoseries?list=" + encodeURIComponent(playlistId);
+            type = "playlist";
+        }
+
+        return {
+            isYouTube: true,
+            videoId: videoId,
+            playlistId: playlistId,
+            embedUrl: embedUrl,
+            type: type
+        };
+    }
+
+    function sanitizeId(value) {
+        if (!value || typeof value !== "string") return null;
+        const cleaned = value.trim();
+        return /^[A-Za-z0-9_-]+$/.test(cleaned) ? cleaned : null;
+    }
+
+    /**
+     * Checks if a course object uses YouTube video(s) or playlist(s).
+     * @param {object} course
+     * @returns {boolean}
+     */
+    function isYouTubeCourse(course) {
+        if (!course) return false;
+        if (Array.isArray(course.lessons) && course.lessons.length > 0) {
+            return course.lessons.some(function (lesson) {
+                const url = typeof lesson === "string" ? lesson : lesson && lesson.url;
+                return parseYouTubeUrl(url).isYouTube;
+            });
+        }
+        return parseYouTubeUrl(course.link).isYouTube;
+    }
+
+    /**
+     * Returns the in-site player URL for a YouTube course, or the original link for non-YouTube courses.
+     * @param {object} course
+     * @param {string} playerPagePath Path to course-player.html (e.g. "sections/course-player.html" or "course-player.html")
+     * @returns {{ href: string, isInternal: boolean }}
+     */
+    function getCourseNavigation(course, playerPagePath) {
+        const base = playerPagePath || "course-player.html";
+        if (isYouTubeCourse(course)) {
+            const identifier = course.id || course.name || "";
+            return {
+                href: base + "?id=" + encodeURIComponent(identifier),
+                isInternal: true
+            };
+        }
+        return {
+            href: (course && course.link) ? course.link : "#",
+            isInternal: false
+        };
+    }
+
+    /**
+     * Builds HTML attributes for a course action button/link.
+     * YouTube courses open inside the website (same tab); external non-YouTube courses keep target="_blank".
+     * @param {object} course
+     * @param {string} playerPagePath
+     * @returns {string}
+     */
+    function getCourseLinkAttrs(course, playerPagePath) {
+        const nav = getCourseNavigation(course, playerPagePath);
+        if (nav.isInternal) {
+            return 'href="' + nav.href + '"';
+        }
+        return 'href="' + nav.href + '" target="_blank" rel="noopener noreferrer"';
+    }
+
+    const DEFAULT_THUMBNAIL_FALLBACK =
+        "data:image/svg+xml;charset=UTF-8," +
+        encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">' +
+            '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+            '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#312e81"/>' +
+            '</linearGradient></defs>' +
+            '<rect width="800" height="450" fill="url(#g)"/>' +
+            '<circle cx="400" cy="205" r="46" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>' +
+            '<polygon points="388,185 388,225 422,205" fill="#ffffff"/>' +
+            '<text x="400" y="290" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="700" fill="#e2e8f0" text-anchor="middle">FreeCourseHub</text>' +
+            '</svg>'
+        );
+
+    const OVERRIDES_KEY = "fch_thumbnail_overrides";
+    const CUSTOM_COURSES_KEY = "fch_custom_courses";
+
+    function loadThumbnailOverrides() {
+        try {
+            return JSON.parse(localStorage.getItem(OVERRIDES_KEY)) || {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function saveThumbnailOverride(courseId, overrideData) {
+        if (!courseId) return;
+        const all = loadThumbnailOverrides();
+        if (!overrideData) {
+            delete all[courseId];
+        } else {
+            all[courseId] = overrideData;
+        }
+        try {
+            localStorage.setItem(OVERRIDES_KEY, JSON.stringify(all));
+        } catch (e) {}
+    }
+
+    function loadCustomCourses() {
+        try {
+            const list = JSON.parse(localStorage.getItem(CUSTOM_COURSES_KEY));
+            return Array.isArray(list) ? list : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveCustomCourse(courseObj) {
+        if (!courseObj || !courseObj.name) return null;
+        const list = loadCustomCourses();
+        const id = courseObj.id || ("course-custom-" + Date.now());
+        courseObj.id = id;
+        const idx = list.findIndex(function (c) { return c.id === id; });
+        if (idx > -1) {
+            list[idx] = courseObj;
+        } else {
+            list.unshift(courseObj);
+        }
+        try {
+            localStorage.setItem(CUSTOM_COURSES_KEY, JSON.stringify(list));
+        } catch (e) {}
+        syncMergedCourses();
+        return courseObj;
+    }
+
+    function extractYouTubeVideoId(course) {
+        if (!course) return null;
+        const parsed = parseYouTubeUrl(course.link);
+        if (parsed.videoId) return parsed.videoId;
+        if (Array.isArray(course.lessons) && course.lessons.length > 0) {
+            for (let i = 0; i < course.lessons.length; i++) {
+                const u = typeof course.lessons[i] === "string" ? course.lessons[i] : (course.lessons[i] && course.lessons[i].url);
+                const p = parseYouTubeUrl(u);
+                if (p.videoId) return p.videoId;
+            }
+        }
+        if (course.youtubeVideoId && sanitizeId(course.youtubeVideoId)) {
+            return sanitizeId(course.youtubeVideoId);
+        }
+        return null;
+    }
+
+    function getYouTubeThumbnailUrl(videoId, quality) {
+        if (!videoId) return null;
+        const q = quality || "hqdefault";
+        return "https://i.ytimg.com/vi/" + encodeURIComponent(videoId) + "/" + q + ".jpg";
+    }
+
+    function applyCourseOverrides(course) {
+        if (!course) return course;
+        const id = course.id || course.name;
+        const overrides = loadThumbnailOverrides();
+        const ov = overrides[id];
+        if (!ov) return course;
+        return Object.assign({}, course, ov);
+    }
+
+    function resolveCourseThumbnail(rawCourse) {
+        const course = applyCourseOverrides(rawCourse);
+        if (!course) return DEFAULT_THUMBNAIL_FALLBACK;
+
+        const mode = course.thumbnailMode;
+        const customThumb = (course.customThumbnail || "").trim();
+        const videoId = extractYouTubeVideoId(course);
+
+        // Priority 1: Explicit custom thumbnail
+        if (mode === "custom" && customThumb) {
+            return customThumb;
+        }
+        if (mode !== "auto" && customThumb) {
+            return customThumb;
+        }
+
+        // Priority 2: Automatic YouTube thumbnail when mode is "auto" or no manual img exists
+        if (mode === "auto" || !course.img) {
+            if (videoId) {
+                return getYouTubeThumbnailUrl(videoId, "hqdefault");
+            }
+            return DEFAULT_THUMBNAIL_FALLBACK;
+        }
+
+        // Existing curated course img
+        return course.img || DEFAULT_THUMBNAIL_FALLBACK;
+    }
+
+    function handleThumbnailError(imgEl) {
+        if (!imgEl) return;
+        const step = Number(imgEl.getAttribute("data-fb-step") || "0");
+        const vid = imgEl.getAttribute("data-yt-vid") || "";
+
+        if (vid && step === 0) {
+            imgEl.setAttribute("data-fb-step", "1");
+            imgEl.src = getYouTubeThumbnailUrl(vid, "mqdefault");
+            return;
+        }
+        if (step < 2) {
+            imgEl.setAttribute("data-fb-step", "2");
+            imgEl.onerror = null;
+            imgEl.src = DEFAULT_THUMBNAIL_FALLBACK;
+        }
+    }
+
+    function getCourseImageAttrs(rawCourse) {
+        const course = applyCourseOverrides(rawCourse);
+        const src = resolveCourseThumbnail(course);
+        const vid = extractYouTubeVideoId(course) || "";
+        return 'src="' + src.replace(/"/g, "&quot;") + '" data-yt-vid="' + vid + '" onerror="FreeCourseYouTube.handleThumbnailError(this)"';
+    }
+
+    const DELETED_COURSES_KEY = "fch_deleted_courses";
+    const CUSTOM_CATEGORIES_KEY = "fch_custom_categories";
+    const CONTACT_CONFIG_KEY = "fch_contact_config";
+
+    function loadDeletedCourseIds() {
+        try {
+            const list = JSON.parse(localStorage.getItem(DELETED_COURSES_KEY));
+            return Array.isArray(list) ? list : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function deleteCourse(courseId) {
+        if (!courseId) return;
+        const customList = loadCustomCourses();
+        const isCustom = customList.some(function (c) { return (c.id || c.name) === courseId; });
+        if (isCustom) {
+            const filtered = customList.filter(function (c) { return (c.id || c.name) !== courseId; });
+            try { localStorage.setItem(CUSTOM_CATEGORIES_KEY === "" ? "" : CUSTOM_COURSES_KEY, JSON.stringify(filtered)); } catch (e) {}
+        } else {
+            const deleted = loadDeletedCourseIds();
+            if (!deleted.includes(courseId)) {
+                deleted.push(courseId);
+                try { localStorage.setItem(DELETED_COURSES_KEY, JSON.stringify(deleted)); } catch (e) {}
+            }
+        }
+        saveThumbnailOverride(courseId, null);
+        syncMergedCourses();
+    }
+
+    function updateCourse(courseId, fields) {
+        if (!courseId || !fields) return null;
+        const customList = loadCustomCourses();
+        const idx = customList.findIndex(function (c) { return (c.id || c.name) === courseId; });
+        if (idx > -1) {
+            customList[idx] = Object.assign({}, customList[idx], fields, { id: courseId });
+            try { localStorage.setItem(CUSTOM_COURSES_KEY, JSON.stringify(customList)); } catch (e) {}
+        } else {
+            const existingOv = loadThumbnailOverrides()[courseId] || {};
+            saveThumbnailOverride(courseId, Object.assign({}, existingOv, fields));
+        }
+        syncMergedCourses();
+        return true;
+    }
+
+    function loadCustomCategories() {
+        try {
+            const list = JSON.parse(localStorage.getItem(CUSTOM_CATEGORIES_KEY));
+            return Array.isArray(list) ? list : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveCustomCategories(list) {
+        try {
+            localStorage.setItem(CUSTOM_CATEGORIES_KEY, JSON.stringify(list));
+        } catch (e) {}
+    }
+
+    function getAllCategories() {
+        const map = {};
+        const customList = loadCustomCategories();
+        customList.forEach(function (cat) {
+            if (cat && cat.name) {
+                map[cat.name] = {
+                    name: cat.name,
+                    icon: cat.icon || "fas fa-folder",
+                    count: 0,
+                    isCustom: true
+                };
+            }
+        });
+
+        const courses = Array.isArray(global.allCoursesMasterData) ? global.allCoursesMasterData : [];
+        courses.forEach(function (c) {
+            const cats = Array.isArray(c.category) ? c.category : [c.category || "General"];
+            cats.forEach(function (catName) {
+                const clean = String(catName || "").trim();
+                if (!clean) return;
+                if (!map[clean]) {
+                    map[clean] = {
+                        name: clean,
+                        icon: "fas fa-layer-group",
+                        count: 0,
+                        isCustom: false
+                    };
+                }
+                map[clean].count += 1;
+            });
+        });
+
+        return Object.keys(map).map(function (k) { return map[k]; });
+    }
+
+    function addCategory(name, icon) {
+        const clean = String(name || "").trim();
+        if (!clean) return { ok: false, message: "Category name is required." };
+        const existing = getAllCategories().some(function (c) {
+            return c.name.toLowerCase() === clean.toLowerCase();
+        });
+        if (existing) return { ok: false, message: "Category already exists." };
+        const list = loadCustomCategories();
+        list.push({ name: clean, icon: icon || "fas fa-folder" });
+        saveCustomCategories(list);
+        return { ok: true, name: clean };
+    }
+
+    function updateCategory(oldName, newName, icon) {
+        const cleanNew = String(newName || "").trim();
+        if (!cleanNew) return { ok: false, message: "Category name is required." };
+
+        const list = loadCustomCategories();
+        const idx = list.findIndex(function (c) { return c.name === oldName; });
+        if (idx > -1) {
+            list[idx].name = cleanNew;
+            if (icon) list[idx].icon = icon;
+        } else {
+            list.push({ name: cleanNew, icon: icon || "fas fa-folder" });
+        }
+        saveCustomCategories(list);
+
+        if (oldName !== cleanNew && Array.isArray(global.allCoursesMasterData)) {
+            global.allCoursesMasterData.forEach(function (c) {
+                const cats = Array.isArray(c.category) ? c.category.slice() : [c.category];
+                let changed = false;
+                const nextCats = cats.map(function (item) {
+                    if (item === oldName) {
+                        changed = true;
+                        return cleanNew;
+                    }
+                    return item;
+                });
+                if (changed) {
+                    updateCourse(c.id || c.name, {
+                        category: Array.isArray(c.category) ? nextCats : nextCats[0]
+                    });
+                }
+            });
+        }
+        return { ok: true };
+    }
+
+    function deleteCategory(name) {
+        const all = getAllCategories();
+        const target = all.find(function (c) { return c.name === name; });
+        if (target && target.count > 0) {
+            return {
+                ok: false,
+                message: "Cannot delete \"" + name + "\" because " + target.count + " course(s) belong to it. Reassign or delete those courses first."
+            };
+        }
+        const list = loadCustomCategories().filter(function (c) { return c.name !== name; });
+        saveCustomCategories(list);
+        return { ok: true };
+    }
+
+    const DEFAULT_CONTACT_CARDS = [
+        {
+            id: "youtube",
+            title: "YouTube Channel",
+            icon: "fab fa-youtube",
+            color: "#FF0000",
+            url: "https://www.youtube.com/@songlyric7953",
+            desc: "Watch tutorials and free courses.",
+            visible: true
+        },
+        {
+            id: "github",
+            title: "GitHub",
+            icon: "fab fa-github",
+            color: "#0f172a",
+            url: "https://github.com/munendra5singh",
+            desc: "Source codes and repositories.",
+            visible: true
+        },
+        {
+            id: "linkedin",
+            title: "LinkedIn",
+            icon: "fab fa-linkedin",
+            color: "#0077B5",
+            url: "https://www.linkedin.com/in/munendra-singh-7706443b3/",
+            desc: "Professional network and profile.",
+            visible: true
+        },
+        {
+            id: "email",
+            title: "Email Directly",
+            icon: "fas fa-envelope",
+            color: "#EA4335",
+            url: "mailto:singh2005munendra@gmail.com",
+            desc: "singh2005munendra@gmail.com",
+            visible: true
+        }
+    ];
+
+    function getContactCards() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(CONTACT_CONFIG_KEY));
+            if (Array.isArray(saved) && saved.length === 4) {
+                return saved;
+            }
+        } catch (e) {}
+        return DEFAULT_CONTACT_CARDS.map(function (c) { return Object.assign({}, c); });
+    }
+
+    function saveContactCards(cards) {
+        if (!Array.isArray(cards)) return;
+        try {
+            localStorage.setItem(CONTACT_CONFIG_KEY, JSON.stringify(cards));
+        } catch (e) {}
+    }
+
+    function syncMergedCourses() {
+        if (!Array.isArray(global.allCoursesMasterData)) return;
+        if (!global.__baseAllCoursesMasterData) {
+            global.__baseAllCoursesMasterData = global.allCoursesMasterData.slice();
+        }
+        const deletedIds = loadDeletedCourseIds();
+        const customList = loadCustomCourses();
+        const combined = customList
+            .concat(global.__baseAllCoursesMasterData)
+            .filter(function (c) { return !deletedIds.includes(c.id || c.name); })
+            .map(applyCourseOverrides);
+        global.allCoursesMasterData.length = 0;
+        Array.prototype.push.apply(global.allCoursesMasterData, combined);
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", syncMergedCourses);
+    } else {
+        syncMergedCourses();
+    }
+
+    global.FreeCourseYouTube = {
+        parseYouTubeUrl: parseYouTubeUrl,
+        isYouTubeCourse: isYouTubeCourse,
+        getCourseNavigation: getCourseNavigation,
+        getCourseLinkAttrs: getCourseLinkAttrs,
+        extractYouTubeVideoId: extractYouTubeVideoId,
+        getYouTubeThumbnailUrl: getYouTubeThumbnailUrl,
+        resolveCourseThumbnail: resolveCourseThumbnail,
+        handleThumbnailError: handleThumbnailError,
+        getCourseImageAttrs: getCourseImageAttrs,
+        saveThumbnailOverride: saveThumbnailOverride,
+        loadThumbnailOverrides: loadThumbnailOverrides,
+        saveCustomCourse: saveCustomCourse,
+        updateCourse: updateCourse,
+        deleteCourse: deleteCourse,
+        getAllCategories: getAllCategories,
+        addCategory: addCategory,
+        updateCategory: updateCategory,
+        deleteCategory: deleteCategory,
+        getContactCards: getContactCards,
+        saveContactCards: saveContactCards,
+        syncMergedCourses: syncMergedCourses,
+        DEFAULT_THUMBNAIL_FALLBACK: DEFAULT_THUMBNAIL_FALLBACK
+    };
+})(window);
