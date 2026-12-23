@@ -36,7 +36,7 @@
 
   <!-- Icons -->
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon.png"/>
-  <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="../favicon.png"/>
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="../css_files/style.css"/>
@@ -53,10 +53,9 @@
 <ul class="nav-links">
 <li><a href="../index.html">Home</a></li>
 <li><a href="../sections/Courses.html">Courses</a></li>
-<li><a href="../sections/Categories.html">Categories</a></li>
 <li><a href="../sections/blog.html">Blog</a></li>
 <li><a class="active" href="../sections/contact.html">Contact</a></li>
-<li><a href="../sections/favorites.html">Favorites ❤️</a></li>
+<li><a href="../sections/favorites.html">My Learning</a></li>
 </ul>
 <div class="nav-right-tools">
 <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Theme">
@@ -161,13 +160,14 @@
         <i class="fas fa-times"></i>
       </button>
     </div>
-    <p class="adm-auth-sub">Enter the administrator password to access the FreeCourseHub Admin Panel.</p>
+    <p class="adm-auth-sub">Sign in with your Firebase Administrator email and password to access the FreeCourseHub Admin Panel.</p>
     <form id="admAuthForm">
-      <input type="password" id="admPasswordInput" class="adm-input" placeholder="Enter Admin Password" autocomplete="current-password" required/>
+      <input type="email" id="admEmailInput" class="adm-input" placeholder="Administrator Email" autocomplete="email" required style="margin-bottom:10px;"/>
+      <input type="password" id="admPasswordInput" class="adm-input" placeholder="Administrator Password" autocomplete="current-password" required/>
       <p class="adm-error-msg" id="admAuthError" style="display:none;"></p>
       <div class="adm-auth-actions">
         <button type="button" class="adm-btn-sec" id="admAuthCancelBtn">Cancel</button>
-        <button type="submit" class="adm-btn-pri">Unlock Admin Panel</button>
+        <button type="submit" class="adm-btn-pri" id="admAuthSubmitBtn">Sign In &amp; Unlock</button>
       </div>
     </form>
   </div>
@@ -392,7 +392,6 @@
 <ul class="footer-list">
 <li><a href="../index.html">Home</a></li>
 <li><a href="../sections/Courses.html">Courses</a></li>
-<li><a href="../sections/Categories.html">Categories</a></li>
 <li><a href="../sections/blog.html">Blog Articles</a></li>
 </ul>
 </div>
@@ -403,7 +402,7 @@
 <li><a href="../sections/contact.html">Contact Us</a></li>
 <li><a href="../sections/about.html">About Us</a></li>
 <li><a href="../sections/privacy-policy.html">Privacy Policy</a></li>
-<li><a href="../sections/favorites.html">My Favorites ❤️</a></li>
+<li><a href="../sections/favorites.html">My Learning</a></li>
 </ul>
 </div>
 <!-- Column 4: Connect With Us -->
@@ -439,9 +438,6 @@
 </a>
 <a class="mobile-nav-item" href="../sections/Courses.html" title="Courses">
 <i class="fas fa-book-open"></i>
-</a>
-<a class="mobile-nav-item" href="../sections/Categories.html" title="Categories">
-<i class="fas fa-shapes"></i>
 </a>
 <a class="mobile-nav-item" href="../sections/favorites.html" title="Favorites">
 <i class="fas fa-heart"></i>
@@ -767,26 +763,11 @@ document.addEventListener("DOMContentLoaded", () => {
   if (menuOverlay) menuOverlay.addEventListener("click", closeDrawer);
 });
 
-// Admin Panel Control Engine & Complete CRUD
-const ADMIN_PASSWORD = "alpha@52314";
-const ADMIN_SESSION_KEY = "fch_admin_authenticated";
+// Admin Panel Control Engine & Complete CRUD (Secured via Firebase Authentication)
+try { sessionStorage.removeItem("fch_admin_authenticated"); } catch (e) {}
 
 function isAdminAuthenticated() {
-  try {
-    return sessionStorage.getItem(ADMIN_SESSION_KEY) === "true";
-  } catch (e) {
-    return false;
-  }
-}
-
-function setAdminAuthenticated(val) {
-  try {
-    if (val) {
-      sessionStorage.setItem(ADMIN_SESSION_KEY, "true");
-    } else {
-      sessionStorage.removeItem(ADMIN_SESSION_KEY);
-    }
-  } catch (e) {}
+  return Boolean(window.FCHFirebaseAuth && window.FCHFirebaseAuth.getCurrentUser());
 }
 
 function renderPublicContactCards() {
@@ -817,13 +798,15 @@ window.showAdminPanel = function () {
     return;
   }
   const authModal = document.getElementById("adminAuthModal");
+  const emailInput = document.getElementById("admEmailInput");
   const passInput = document.getElementById("admPasswordInput");
   const errEl = document.getElementById("admAuthError");
   if (errEl) errEl.style.display = "none";
+  if (emailInput) emailInput.value = "";
   if (passInput) passInput.value = "";
   if (authModal) {
     authModal.classList.add("active");
-    if (passInput) setTimeout(() => passInput.focus(), 50);
+    if (emailInput) setTimeout(() => emailInput.focus(), 50);
   }
 };
 
@@ -838,8 +821,10 @@ function openAuthenticatedAdminPanel() {
   window.renderList();
 }
 
-function closeAdminPanel() {
-  setAdminAuthenticated(false);
+async function closeAdminPanel() {
+  if (window.FCHFirebaseAuth && window.FCHFirebaseAuth.signOut) {
+    try { await window.FCHFirebaseAuth.signOut(); } catch (e) {}
+  }
   const panel = document.getElementById("adminDashboardPanel");
   if (panel) panel.style.display = "none";
 }
@@ -1183,21 +1168,63 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   if (authForm) {
-    authForm.addEventListener("submit", e => {
+    authForm.addEventListener("submit", async e => {
       e.preventDefault();
-      const pass = document.getElementById("admPasswordInput").value;
-      if (pass === ADMIN_PASSWORD) {
-        setAdminAuthenticated(true);
+      const email = (document.getElementById("admEmailInput") || {}).value ? document.getElementById("admEmailInput").value.trim() : "";
+      const pass = (document.getElementById("admPasswordInput") || {}).value || "";
+      const submitBtn = document.getElementById("admAuthSubmitBtn");
+      if (!window.FCHFirebaseAuth || !window.FCHFirebaseAuth.signIn) {
+        if (authError) {
+          authError.textContent = "Firebase Authentication is still loading or unavailable offline.";
+          authError.style.display = "block";
+        }
+        return;
+      }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Signing in...";
+      }
+      try {
+        await window.FCHFirebaseAuth.signIn(email, pass);
         closeAuthModal();
         openAuthenticatedAdminPanel();
-      } else {
+      } catch (err) {
+        const code = err && err.code ? err.code : "";
+        let msg = "Authentication failed. Please verify your administrator credentials.";
+        if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+          msg = "Invalid administrator email or password.";
+        } else if (code === "auth/operation-not-allowed") {
+          msg = "Email/Password sign-in is not enabled in Firebase Console -> Authentication.";
+        } else if (code === "auth/network-request-failed") {
+          msg = "Network error while contacting Firebase Authentication.";
+        }
         if (authError) {
-          authError.textContent = "Invalid administrator password.";
+          authError.textContent = msg;
           authError.style.display = "block";
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Sign In & Unlock";
         }
       }
     });
   }
+
+  // Keep admin panel state synced with Firebase Auth session
+  const syncAuthListener = () => {
+    if (window.FCHFirebaseAuth && window.FCHFirebaseAuth.onAuthStateChanged) {
+      window.FCHFirebaseAuth.onAuthStateChanged(user => {
+        const panel = document.getElementById("adminDashboardPanel");
+        if (!user && panel && panel.style.display === "block") {
+          panel.style.display = "none";
+        }
+      });
+    } else {
+      setTimeout(syncAuthListener, 250);
+    }
+  };
+  syncAuthListener();
 
   const logoutBtn = document.getElementById("admLogoutBtn");
   if (logoutBtn) logoutBtn.addEventListener("click", closeAdminPanel);

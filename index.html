@@ -37,7 +37,7 @@
 
   <!-- Icons -->
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png"/>
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="favicon.png"/>
 
  <!-- Google Verification -->
   <meta name="google-site-verification" content="74yRJHPuUXWth_8720ql3IF-vBLWs7Xo8AvDwHf1Hyg"/>
@@ -57,34 +57,64 @@
 <ul class="nav-links">
 <li><a class="active" href="index.html">Home</a></li>
 <li><a href="sections/Courses.html">Courses</a></li>
-<li><a href="sections/Categories.html">Categories</a></li>
 <li><a href="sections/blog.html">Blog</a></li>
 <li><a href="sections/contact.html">Contact</a></li>
-<li><a href="sections/favorites.html">Favorites ❤️</a></li>
+<li><a href="sections/favorites.html">My Learning</a></li>
 </ul>
 <div class="nav-right-group">
-<button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Theme">
+<button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Theme" aria-label="Toggle Dark or Light Theme">
 <i class="fas fa-moon"></i>
 </button>
 <a class="nav-btn" href="#courses">Explore</a>
+<button class="mobile-header-menu-btn" id="mobileHeaderMenuBtn" type="button" aria-label="Open navigation menu">
+<i class="fas fa-bars"></i>
+</button>
 </div>
 </nav>
 </header>
-<!-- Modern Hero Section (Dual-Column Card Frame) -->
+<!-- Modern Hero Section (Two-Column EdTech Hero) -->
 <section class="hero-container">
 <div class="hero-card">
 <div class="hero-left-content">
-<h1>Learn New Skills For Free</h1>
-<p>Discover the best free online course links from trusted learning platforms. Upgrade your skills without spending a single rupee.</p>
+<span class="hero-eyebrow"><i class="fas fa-graduation-cap" aria-hidden="true"></i> YOUR FREE LEARNING DESTINATION</span>
+<h1>Learn New Skills <span class="hero-highlight">For Free</span></h1>
+<p>Discover high-quality free online courses from trusted learning platforms. Build practical skills, explore new opportunities and grow your career without spending a single rupee.</p>
 <div class="hero-actions">
-<a class="hero-pill-btn" href="#courses">Browse Free Courses</a>
-<a class="hero-sub-link" href="sections/Categories.html">Explore Tracks <i class="fas fa-arrow-right"></i></a>
+<a class="hero-pill-btn" href="#courses"><i class="fas fa-play-circle" aria-hidden="true"></i> Browse Free Courses</a>
+<a class="hero-sub-link" href="sections/Courses.html">Explore Learning Tracks <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+</div>
+<div class="hero-trust-row">
+<span><i class="fas fa-check-circle" aria-hidden="true"></i> Free Learning</span>
+<span><i class="fas fa-layer-group" aria-hidden="true"></i> Curated Courses</span>
+<span><i class="fas fa-bolt" aria-hidden="true"></i> Skill Development</span>
 </div>
 </div>
 <div class="hero-right-img-box">
-<img alt="Students Learning Online" src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&amp;auto=format&amp;fit=crop&amp;q=80"/>
+<div class="hero-visual-frame">
+<img alt="Students Learning Online" src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&amp;auto=format&amp;fit=crop&amp;q=80"/>
+<div class="hero-float-card">
+<div class="hero-float-icon"><i class="fas fa-award" aria-hidden="true"></i></div>
+<div>
+<strong>100% Free Access</strong>
+<span>Verified Video Courses</span>
 </div>
 </div>
+</div>
+</div>
+</div>
+</section>
+<!-- Continue Learning Section -->
+<section class="continue-learning-section" id="continueLearningSection" aria-label="Continue Learning">
+<div class="cl-header-row">
+<div>
+<h2 class="modern-section-title cl-title">Continue Learning</h2>
+<p class="modern-section-subtitle cl-subtitle">Pick up right where you left off.</p>
+</div>
+<a class="cl-history-link" id="clViewHistoryBtn" href="sections/favorites.html?tab=history" style="display:none;">
+<i class="fas fa-history" aria-hidden="true"></i> View Watch History
+</a>
+</div>
+<div id="continueLearningContainer"></div>
 </section>
 <!-- Live Counter Badge -->
 <div class="live-counter-section">
@@ -94,66 +124,60 @@
 <span class="count-number memberCount">0</span>
 </a>
 </div>
-<!-- Search Section (Fixed Icon Inset) -->
+<!-- Search Section -->
 <section class="search-section">
 <div class="search-box">
-<i class="fas fa-search"></i>
-<input id="searchInput" placeholder="Type to filter verified courses instantly..." type="text"/>
+<i class="fas fa-search" aria-hidden="true"></i>
+<input id="searchInput" placeholder="Search courses by name, topic or keyword..." type="text" aria-label="Search courses by name, topic or keyword"/>
 </div>
 </section>
-<!-- Bento Grid Section -->
+<!-- Learning Features Section -->
 <section class="bento-section">
-<h2 class="modern-section-title">Engineered For Dynamic Growth</h2>
-<p class="modern-section-subtitle">Everything you need to accelerate your technical growth under one clean roof.</p>
-<div class="bento-grid">
-<div class="bento-card col-2">
-<div class="icon-box"><i class="fas fa-layer-group"></i></div>
-<h3>Structured Engineering Paths</h3>
-<p>We systematically filter high-quality video tutorials and study links into clean learning playlists. From frontend structures like HTML and CSS properties to advanced backend database query sets, find everything neatly arranged.</p>
+<h2 class="modern-section-title">Everything You Need to Start Learning</h2>
+<p class="modern-section-subtitle">Explore free learning resources designed to help you grow your skills.</p>
+<div class="bento-grid features-grid-4">
+<div class="bento-card">
+<div class="icon-box"><i class="fas fa-layer-group" aria-hidden="true"></i></div>
+<h3>Structured Learning Paths</h3>
+<p>Follow organized learning journeys with carefully selected courses and resources.</p>
 </div>
-<div class="bento-card row-2">
-<div>
-<div class="icon-box"><i class="fas fa-route"></i></div>
+<div class="bento-card">
+<div class="icon-box"><i class="fas fa-route" aria-hidden="true"></i></div>
 <h3>Curated Tracks</h3>
-<p>Jump straight into curated category architectures designed for continuous skill acquisition.</p>
-</div>
-<ul class="bento-link-list">
-<li><a href="sections/Categories.html?category=web-development">Web Development Path <i class="fas fa-arrow-right"></i></a></li>
-<li><a href="sections/Categories.html?category=data-analytics">Data Analytics Foundations <i class="fas fa-arrow-right"></i></a></li>
-<li><a href="sections/Categories.html?category=ms-office">Office Automation &amp; AI <i class="fas fa-arrow-right"></i></a></li>
-</ul>
+<p>Explore subject-based learning collections designed to help you develop practical skills.</p>
 </div>
 <div class="bento-card">
-<div class="icon-box"><i class="fas fa-heart"></i></div>
-<h3>Interactive Bookmark</h3>
-<p>Tap the ❤️ heart toggle on any catalog track to pin it directly to your browser's LocalStorage playlist. Zero accounts needed.</p>
+<div class="icon-box"><i class="fas fa-heart" aria-hidden="true"></i></div>
+<h3>Interactive Bookmarks</h3>
+<p>Save your favorite courses and quickly return to the resources you love.</p>
 </div>
 <div class="bento-card">
-<div class="icon-box"><i class="fas fa-user-shield"></i></div>
-<h3>Secure Outbound Links</h3>
-<p>Every single connection attribute is safe, featuring verified safe targets for reliable redirection.</p>
+<div class="icon-box"><i class="fas fa-shield-alt" aria-hidden="true"></i></div>
+<h3>Secure Learning Links</h3>
+<p>Access carefully organized learning resources with reliable external course links.</p>
 </div>
 </div>
 </section>
 <!-- Courses Catalog Section -->
 <section class="courses" id="courses">
 <h2 class="modern-section-title">Popular Free Courses</h2>
+<p class="modern-section-subtitle">Discover useful courses selected to help you learn something new.</p>
 <div class="course-grid" id="courseGrid"></div>
 <div class="view-more-container">
 <button class="view-more-btn" id="viewMoreBtn">View More Courses</button>
 </div>
 </section>
-<!-- CTA Section (Fixed Button) -->
+<!-- CTA Section -->
 <section class="cta">
-<h2>Start Learning Today</h2>
-<p>Thousands of free courses are waiting for you.</p>
+<h2>Start Your Learning Journey Today</h2>
+<p>Thousands of free learning resources are waiting for you. Choose a course and start building your future.</p>
 <a class="cta-btn" href="sections/Courses.html">Explore Courses</a>
 </section>
 <!-- Project Links -->
 <div class="project-buttons-container">
-<a class="btn-project" href="https://munendra5singh.github.io/Project-Hub/" rel="noopener" target="_blank">All Projects</a>
-<a class="btn-project" href="https://mswebsolutions.online/english/index.html" rel="noopener" target="_blank">Web Solutions</a>
-<a class="btn-project" href="https://munendra5singh.github.io/Project-Hub/projects/p-11-ExcelSuperGuru/index.html" rel="noopener" target="_blank">ExcelSuperGuru</a>
+<a class="btn-project" href="https://munendra5singh.github.io/Project-Hub/" rel="noopener" target="_blank"><i class="fas fa-folder-open" aria-hidden="true"></i> All Projects</a>
+<a class="btn-project" href="https://mswebsolutions.online/english/index.html" rel="noopener" target="_blank"><i class="fas fa-globe" aria-hidden="true"></i> Web Solutions</a>
+<a class="btn-project" href="https://munendra5singh.github.io/Project-Hub/projects/p-11-ExcelSuperGuru/index.html" rel="noopener" target="_blank"><i class="fas fa-table" aria-hidden="true"></i> ExcelSuperGuru</a>
 </div>
 <!-- Balanced Full Width Footer -->
 <footer class="site-footer">
@@ -172,7 +196,6 @@
 <ul class="footer-list">
 <li><a href="index.html">Home</a></li>
 <li><a href="sections/Courses.html">Courses</a></li>
-<li><a href="sections/Categories.html">Categories</a></li>
 <li><a href="sections/blog.html">Blog Articles</a></li>
 </ul>
 </div>
@@ -183,7 +206,7 @@
 <li><a href="sections/contact.html">Contact Us</a></li>
 <li><a href="sections/about.html">About Us</a></li>
 <li><a href="sections/privacy-policy.html">Privacy Policy</a></li>
-<li><a href="sections/favorites.html">My Favorites ❤️</a></li>
+<li><a href="sections/favorites.html">My Learning</a></li>
 </ul>
 </div>
 <!-- Column 4: Connect With Us -->
@@ -220,9 +243,6 @@
 <a class="mobile-nav-item" href="sections/Courses.html" title="Courses">
 <i class="fas fa-book-open"></i>
 </a>
-<a class="mobile-nav-item" href="sections/Categories.html" title="Categories">
-<i class="fas fa-shapes"></i>
-</a>
 <a class="mobile-nav-item" href="sections/favorites.html" title="Favorites">
 <i class="fas fa-heart"></i>
 </a>
@@ -235,6 +255,9 @@
 <div class="mobile-menu-drawer" id="mobileDrawer">
 <div class="drawer-handle"></div>
 <ul class="drawer-links">
+<li><a href="index.html"><i class="fas fa-home"></i> Home</a></li>
+<li><a href="sections/Courses.html"><i class="fas fa-book-open"></i> Courses</a></li>
+<li><a href="sections/favorites.html"><i class="fas fa-heart"></i> My Learning</a></li>
 <li><a href="sections/contact.html"><i class="fas fa-envelope"></i> Contact Us</a></li>
 <li><a href="sections/about.html"><i class="fas fa-info-circle"></i> About Us</a></li>
 <li><a href="sections/blog.html"><i class="fas fa-newspaper"></i> Blog Articles</a></li>
@@ -262,7 +285,10 @@
         let isExpanded = false; 
 
         function getFavorites() {
-            return JSON.parse(localStorage.getItem("favorites")) || [];
+            try {
+                const parsed = JSON.parse(localStorage.getItem("favorites"));
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) { return []; }
         }
 
         function toggleLike(event, courseId) {
@@ -312,7 +338,7 @@
             let shuffled = [...data].sort(() => {
                 return 0.5 - Math.abs(Math.sin(seed.length + Date.parse(seed)));
             });
-            return shuffled.slice(0, 6);
+            return shuffled.slice(0, 9);
         }
 
         function renderCourses(filter = "") {
@@ -344,7 +370,7 @@
                 displayItems(sourceData);
             } else {
                 viewMoreBtn.style.display = "inline-block";
-                const limit = isExpanded ? 6 : 4;
+                const limit = isExpanded ? 9 : 6;
                 displayItems(sourceData.slice(0, limit));
                 viewMoreBtn.textContent = isExpanded ? "Show Less" : "View More Courses";
             }
@@ -436,8 +462,10 @@
             document.body.style.overflow = "";
         }
 
-        openDrawerBtn.addEventListener("click", openMobileDrawer);
-        drawerOverlay.addEventListener("click", closeMobileDrawer);
+        const mobileHeaderMenuBtn = document.getElementById("mobileHeaderMenuBtn");
+        if (openDrawerBtn) openDrawerBtn.addEventListener("click", openMobileDrawer);
+        if (mobileHeaderMenuBtn) mobileHeaderMenuBtn.addEventListener("click", openMobileDrawer);
+        if (drawerOverlay) drawerOverlay.addEventListener("click", closeMobileDrawer);
 
         // Fallback Theme Toggle
         if (typeof toggleTheme !== 'function') {
@@ -451,8 +479,202 @@
             };
         }
 
+        function escapeHtmlHome(str) {
+            return String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function formatLastWatchedHome(isoString) {
+            if (!isoString) return "";
+            const d = new Date(isoString);
+            if (Number.isNaN(d.getTime())) return "";
+            return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) +
+                " • " +
+                d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+        }
+
+        function getHomeCourseProgress(courseId) {
+            let activityMap = {};
+            let completedArr = [];
+            try { activityMap = JSON.parse(localStorage.getItem("fch_course_activity")) || {}; } catch (e) { activityMap = {}; }
+            try {
+                const raw = JSON.parse(localStorage.getItem("fch_progress_" + courseId));
+                if (Array.isArray(raw)) completedArr = raw;
+            } catch (e) { completedArr = []; }
+
+            const act = activityMap[courseId] || {};
+            const totalLessons = Number(act.totalLessons) || 0;
+            const completedCount = Math.max(completedArr.length, Number(act.completedCount) || 0);
+            const percent = totalLessons > 0 ? Math.min(100, Math.round((completedCount / totalLessons) * 100)) : 0;
+            return { totalLessons, completedCount, percent };
+        }
+
+        function resolveHomeHistoryCourse(courseId) {
+            if (typeof allCoursesMasterData !== "undefined") {
+                const pub = allCoursesMasterData.find(c => (c.id === courseId || c.name === courseId));
+                if (pub) return { course: pub, isPersonal: false };
+            }
+            try {
+                const personal = JSON.parse(localStorage.getItem("fch_personal_courses")) || [];
+                const found = personal.find(c => c.id === courseId);
+                if (found) return { course: found, isPersonal: true };
+            } catch (e) {}
+            return null;
+        }
+
+        function renderContinueLearning() {
+            const containerEl = document.getElementById("continueLearningContainer");
+            const historyBtn = document.getElementById("clViewHistoryBtn");
+            if (!containerEl) return;
+
+            let rawHistory = [];
+            try { rawHistory = JSON.parse(localStorage.getItem("fch_watch_history")) || []; } catch (e) { rawHistory = []; }
+
+            const dedupMap = new Map();
+            if (Array.isArray(rawHistory)) {
+                rawHistory.forEach(item => {
+                    if (!item || !item.courseId) return;
+                    const existing = dedupMap.get(item.courseId);
+                    const tNew = new Date(item.lastWatchedAt || 0).getTime() || 0;
+                    const tOld = existing ? (new Date(existing.lastWatchedAt || 0).getTime() || 0) : -1;
+                    if (!existing || tNew >= tOld) dedupMap.set(item.courseId, item);
+                });
+            }
+
+            // Fallback to fch_course_activity if watch history is empty
+            if (dedupMap.size === 0) {
+                try {
+                    const actMap = JSON.parse(localStorage.getItem("fch_course_activity")) || {};
+                    Object.keys(actMap).forEach(cid => {
+                        const act = actMap[cid];
+                        if (act && act.played) {
+                            dedupMap.set(cid, { courseId: cid, lastWatchedAt: act.lastPlayedAt || "" });
+                        }
+                    });
+                } catch (e) {}
+            }
+
+            const entries = Array.from(dedupMap.values())
+                .sort((a, b) => (new Date(b.lastWatchedAt || 0).getTime() || 0) - (new Date(a.lastWatchedAt || 0).getTime() || 0))
+                .map(entry => {
+                    const resolved = resolveHomeHistoryCourse(entry.courseId);
+                    return resolved ? { entry, course: resolved.course, isPersonal: resolved.isPersonal } : null;
+                })
+                .filter(Boolean);
+
+            if (entries.length === 0) {
+                if (historyBtn) historyBtn.style.display = "none";
+                containerEl.innerHTML = `
+                    <div class="cl-empty-card">
+                        <div class="cl-empty-icon"><i class="fas fa-book-reader" aria-hidden="true"></i></div>
+                        <div class="cl-empty-text">
+                            <h3>You haven't started learning yet.</h3>
+                            <p>Pick any free course and your progress will automatically appear here.</p>
+                        </div>
+                        <a href="sections/Courses.html" class="cl-cta-btn">Explore Courses</a>
+                    </div>
+                `;
+                return;
+            }
+
+            if (historyBtn) historyBtn.style.display = "inline-flex";
+
+            const top = entries[0];
+            const cid = top.course.id || top.course.name;
+            const prog = getHomeCourseProgress(cid);
+            const lastWatchedText = formatLastWatchedHome(top.entry.lastWatchedAt);
+            const playerHref = top.isPersonal
+                ? `sections/course-player.html?personal=${encodeURIComponent(cid)}`
+                : null;
+            const linkAttrs = playerHref
+                ? `href="${playerHref}"`
+                : (typeof FreeCourseYouTube !== "undefined"
+                    ? FreeCourseYouTube.getCourseLinkAttrs(top.course, "sections/course-player.html")
+                    : `href="${top.course.link}" target="_blank" rel="noopener"`);
+            const fallbackThumb = (typeof FreeCourseYouTube !== "undefined") ? FreeCourseYouTube.DEFAULT_THUMBNAIL_FALLBACK : "";
+            let resolvedThumb = "";
+            let ytVid = "";
+            if (top.isPersonal) {
+                resolvedThumb = top.course.customThumbnail || top.course.autoThumbnail || (typeof FreeCourseYouTube !== "undefined" ? FreeCourseYouTube.resolveCourseThumbnail(top.course) : "");
+            } else if (typeof FreeCourseYouTube !== "undefined") {
+                resolvedThumb = FreeCourseYouTube.resolveCourseThumbnail(top.course);
+                if ((!resolvedThumb || resolvedThumb === fallbackThumb) && top.course.img) {
+                    resolvedThumb = top.course.img;
+                }
+                ytVid = FreeCourseYouTube.extractYouTubeVideoId(top.course) || "";
+            } else {
+                resolvedThumb = top.course.img || "";
+            }
+            const imgAttrs = `src="${escapeHtmlHome(resolvedThumb || fallbackThumb)}" data-yt-vid="${escapeHtmlHome(ytVid)}" onerror="if(typeof FreeCourseYouTube!=='undefined')FreeCourseYouTube.handleThumbnailError(this)"`;
+
+            const lessonMeta = prog.totalLessons > 0
+                ? `${prog.completedCount} / ${prog.totalLessons} Lessons Completed`
+                : (prog.completedCount > 0 ? `${prog.completedCount} Lesson${prog.completedCount === 1 ? "" : "s"} Completed` : "In Progress");
+
+            let recentHtml = "";
+            if (entries.length > 1) {
+                const others = entries.slice(1, 3).map(item => {
+                    const ocid = item.course.id || item.course.name;
+                    const oprog = getHomeCourseProgress(ocid);
+                    const oLinkAttrs = item.isPersonal
+                        ? `href="sections/course-player.html?personal=${encodeURIComponent(ocid)}"`
+                        : (typeof FreeCourseYouTube !== "undefined"
+                            ? FreeCourseYouTube.getCourseLinkAttrs(item.course, "sections/course-player.html")
+                            : `href="${item.course.link}"`);
+                    const pctLabel = oprog.totalLessons > 0 ? `${oprog.percent}%` : "Resume";
+                    return `
+                        <a ${oLinkAttrs} class="cl-recent-chip">
+                            <span class="cl-recent-name">${escapeHtmlHome(item.course.name)}</span>
+                            <span class="cl-recent-pct">${pctLabel} <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                        </a>
+                    `;
+                }).join("");
+                recentHtml = `<div class="cl-recent-row"><span class="cl-recent-label">Recently watched:</span>${others}</div>`;
+            }
+
+            containerEl.innerHTML = `
+                <div class="cl-featured-card">
+                    <div class="cl-top-pair">
+                        <a ${linkAttrs} class="cl-thumb-wrap" aria-label="Continue ${escapeHtmlHome(top.course.name)}">
+                            <img ${imgAttrs} alt="${escapeHtmlHome(top.course.name)}" loading="lazy"/>
+                        </a>
+                        <div class="cl-title-meta">
+                            <div class="cl-meta-row">
+                                <span class="cl-badge"><i class="fas fa-play-circle" aria-hidden="true"></i> Last Played</span>
+                                ${lastWatchedText ? `<span class="cl-date"><i class="far fa-clock" aria-hidden="true"></i> ${escapeHtmlHome(lastWatchedText)}</span>` : ""}
+                            </div>
+                            <h3>${escapeHtmlHome(top.course.name)}</h3>
+                        </div>
+                    </div>
+                    <div class="cl-content">
+                        <div class="cl-progress-box">
+                            <div class="cl-progress-head">
+                                <span>Learning Progress</span>
+                                <strong>${prog.percent}%</strong>
+                            </div>
+                            <div class="cl-progress-track">
+                                <div class="cl-progress-fill" style="width: ${prog.percent}%;"></div>
+                            </div>
+                            <div class="cl-progress-meta">${lessonMeta}</div>
+                        </div>
+                        <div class="cl-actions-row">
+                            <a ${linkAttrs} class="cl-cta-btn"><i class="fas fa-play" aria-hidden="true"></i> Continue Learning</a>
+                        </div>
+                        ${recentHtml}
+                    </div>
+                </div>
+            `;
+        }
+
         document.addEventListener("DOMContentLoaded", () => {
+            renderContinueLearning();
             renderCourses();
+            window.addEventListener("storage", renderContinueLearning);
+            window.addEventListener("pageshow", renderContinueLearning);
         });
     </script>
 </body>

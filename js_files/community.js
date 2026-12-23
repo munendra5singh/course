@@ -1,5 +1,14 @@
-import { db } from './firebase-config.js';
+import { db, auth } from './firebase-config.js';
 import { doc, onSnapshot, updateDoc, arrayUnion, getDoc } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
+import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
+
+// Expose Firebase Auth helpers cleanly for Admin Panel (contact.html)
+window.FCHFirebaseAuth = {
+    getCurrentUser: () => auth.currentUser,
+    signIn: (email, password) => signInWithEmailAndPassword(auth, email, password),
+    signOut: () => signOut(auth),
+    onAuthStateChanged: (cb) => onAuthStateChanged(auth, cb)
+};
 
 const grid = document.getElementById('followerGrid');
 
@@ -63,58 +72,97 @@ onSnapshot(doc(db, "community", "members"), (docSnap) => {
             el.innerText = totalCount;
         });
     }
+}, (error) => {
+    console.warn("Firestore community listener error:", error && error.code ? error.code : error);
+    const fallbackTotal = dummyUsers.length;
+    const memberCountEl = document.getElementById('memberCount');
+    if (memberCountEl && (!memberCountEl.innerText || memberCountEl.innerText === "0")) {
+        memberCountEl.innerText = fallbackTotal;
+    }
+    document.querySelectorAll('.memberCount').forEach(el => {
+        if (!el.innerText || el.innerText === "0") el.innerText = fallbackTotal;
+    });
 });
 
 // 2. ADMIN PANEL: List Render (Firebase)
 window.renderListFirebase = async function() {
     const listDisplayEl = document.getElementById('listDisplay');
-    if (!listDisplayEl) return; // Error handling agar admin page na ho
+    if (!listDisplayEl) return;
     
     const listDisplay = listDisplayEl.querySelector('tbody');
+    if (!listDisplay) return;
     listDisplay.innerHTML = '<tr><td colspan="4">Loading...</td></tr>';
     
-    const docSnap = await getDoc(doc(db, "community", "members"));
-    if (docSnap.exists()) {
-        const data = docSnap.data().followers || [];
-        listDisplay.innerHTML = '';
-        data.forEach((user, index) => {
-            const row = document.createElement('tr');
-            row.style.borderBottom = "1px solid #ddd";
-            row.innerHTML = `
-                <td style="padding: 10px;">${user.name}</td>
-                <td style="padding: 10px;">${user.phone}</td>
-                <td style="padding: 10px;">${user.gender}</td>
-                <td style="padding: 10px;">
-                    <button onclick="removeFollowerFirebase(${index})" style="color:red; cursor:pointer; background:none; border:none;">Remove</button>
-                </td>
-            `;
-            listDisplay.appendChild(row);
-        });
+    try {
+        const docSnap = await getDoc(doc(db, "community", "members"));
+        if (docSnap.exists()) {
+            const data = docSnap.data().followers || [];
+            listDisplay.innerHTML = '';
+            data.forEach((user, index) => {
+                const row = document.createElement('tr');
+                row.style.borderBottom = "1px solid #ddd";
+                const tdName = document.createElement('td');
+                tdName.style.padding = "10px";
+                tdName.textContent = user.name || "";
+                const tdPhone = document.createElement('td');
+                tdPhone.style.padding = "10px";
+                tdPhone.textContent = user.phone || "";
+                const tdGender = document.createElement('td');
+                tdGender.style.padding = "10px";
+                tdGender.textContent = user.gender || "";
+                const tdAct = document.createElement('td');
+                tdAct.style.padding = "10px";
+                const delBtn = document.createElement('button');
+                delBtn.textContent = "Remove";
+                delBtn.style.cssText = "color:red; cursor:pointer; background:none; border:none;";
+                delBtn.addEventListener("click", () => window.removeFollower(index));
+                tdAct.appendChild(delBtn);
+                row.append(tdName, tdPhone, tdGender, tdAct);
+                listDisplay.appendChild(row);
+            });
+        } else {
+            listDisplay.innerHTML = '<tr><td colspan="4">No followers found.</td></tr>';
+        }
+    } catch (err) {
+        console.warn("Failed to load followers:", err);
+        listDisplay.innerHTML = '<tr><td colspan="4" style="color:#dc2626;">Unable to load followers (check permissions or connection).</td></tr>';
     }
 };
 
 // 3. ADMIN PANEL: Remove Follower
 window.removeFollowerFirebase = async function(index) {
-    const docRef = doc(db, "community", "members");
-    const docSnap = await getDoc(docRef);
-    let followers = docSnap.data().followers;
-    followers.splice(index, 1);
-    await updateDoc(docRef, { followers: followers });
-    if (typeof window.renderListFirebase === "function") window.renderListFirebase(); 
+    try {
+        const docRef = doc(db, "community", "members");
+        const docSnap = await getDoc(docRef);
+        if (!docSnap.exists()) return;
+        const followers = Array.isArray(docSnap.data().followers) ? [...docSnap.data().followers] : [];
+        if (index < 0 || index >= followers.length) return;
+        followers.splice(index, 1);
+        await updateDoc(docRef, { followers: followers });
+        if (typeof window.renderListFirebase === "function") window.renderListFirebase();
+    } catch (err) {
+        console.warn("Failed to remove follower:", err);
+        alert("Unable to remove follower. Please ensure you are signed in as an authorized administrator.");
+    }
 };
 
 // 4. ADMIN PANEL: Export Excel
 window.exportToExcelFirebase = async function() {
-    const docSnap = await getDoc(doc(db, "community", "members"));
-    const data = docSnap.data().followers || [];
-    let csv = 'Name,Phone,Gender\n';
-    data.forEach(u => csv += `${u.name},${u.phone},${u.gender}\n`);
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'FollowersList.csv';
-    a.click();
+    try {
+        const docSnap = await getDoc(doc(db, "community", "members"));
+        const data = docSnap.exists() ? (docSnap.data().followers || []) : [];
+        let csv = 'Name,Phone,Gender\n';
+        data.forEach(u => csv += `${u.name},${u.phone},${u.gender}\n`);
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'FollowersList.csv';
+        a.click();
+    } catch (err) {
+        console.warn("Failed to export followers:", err);
+        alert("Unable to export followers right now.");
+    }
 };
 
 // 5. Add Follower (टॉगल बटन सपोर्ट के साथ अपडेटेड)
@@ -123,7 +171,6 @@ window.addFollower = async function() {
     const phoneInput = document.getElementById('userPhone');
     if (!nameInput || !phoneInput) return;
     
-    // नए टॉगल स्विच से जेंडर गेट करना
     const genderToggle = document.getElementById('genderToggle');
     const gender = (genderToggle && genderToggle.checked) ? "female" : "male";
 
@@ -135,29 +182,33 @@ window.addFollower = async function() {
         return;
     }
 
-    const docRef = doc(db, "community", "members");
-    const docSnap = await getDoc(docRef);
-    const followers = docSnap.data().followers || [];
-    
-    if (followers.find(f => f.phone === phone)) {
-        alert("⚠️ यह नंबर पहले से रजिस्टर्ड है!");
-        return;
-    }
+    try {
+        const docRef = doc(db, "community", "members");
+        const docSnap = await getDoc(docRef);
+        const followers = docSnap.exists() ? (docSnap.data().followers || []) : [];
+        
+        if (followers.find(f => f.phone === phone)) {
+            alert("⚠️ यह नंबर पहले से रजिस्टर्ड है!");
+            return;
+        }
 
-    await updateDoc(docRef, { followers: arrayUnion({ name, phone, gender }) });
-    
-    // फॉर्म रीसेट और पॉपअप बंद करें
-    const popup = document.getElementById('followPopup');
-    if (popup) popup.style.display = 'none';
-    
-    nameInput.value = '';
-    phoneInput.value = '';
-    if(genderToggle) {
-        genderToggle.checked = false;
-        if(typeof window.toggleGenderText === "function") window.toggleGenderText();
-    }
+        await updateDoc(docRef, { followers: arrayUnion({ name, phone, gender }) });
+        
+        const popup = document.getElementById('followPopup');
+        if (popup) popup.style.display = 'none';
+        
+        nameInput.value = '';
+        phoneInput.value = '';
+        if(genderToggle) {
+            genderToggle.checked = false;
+            if(typeof window.toggleGenderText === "function") window.toggleGenderText();
+        }
 
-    window.triggerToast(name);
+        window.triggerToast(name);
+    } catch (err) {
+        console.warn("Failed to add follower:", err);
+        alert("Unable to save follower right now. Please check your internet connection or try again later.");
+    }
 };
 
 // 6. Toast Trigger

@@ -356,6 +356,16 @@
         } catch (e) {}
     }
 
+    function getMasterCoursesRef() {
+        if (typeof allCoursesMasterData !== "undefined" && Array.isArray(allCoursesMasterData)) {
+            return allCoursesMasterData;
+        }
+        if (Array.isArray(global.allCoursesMasterData)) {
+            return global.allCoursesMasterData;
+        }
+        return null;
+    }
+
     function getAllCategories() {
         const map = {};
         const customList = loadCustomCategories();
@@ -370,7 +380,7 @@
             }
         });
 
-        const courses = Array.isArray(global.allCoursesMasterData) ? global.allCoursesMasterData : [];
+        const courses = getMasterCoursesRef() || [];
         courses.forEach(function (c) {
             const cats = Array.isArray(c.category) ? c.category : [c.category || "General"];
             cats.forEach(function (catName) {
@@ -418,8 +428,9 @@
         }
         saveCustomCategories(list);
 
-        if (oldName !== cleanNew && Array.isArray(global.allCoursesMasterData)) {
-            global.allCoursesMasterData.forEach(function (c) {
+        const masterRef = getMasterCoursesRef();
+        if (oldName !== cleanNew && masterRef) {
+            masterRef.forEach(function (c) {
                 const cats = Array.isArray(c.category) ? c.category.slice() : [c.category];
                 let changed = false;
                 const nextCats = cats.map(function (item) {
@@ -510,9 +521,10 @@
     }
 
     function syncMergedCourses() {
-        if (!Array.isArray(global.allCoursesMasterData)) return;
+        const masterRef = getMasterCoursesRef();
+        if (!masterRef) return;
         if (!global.__baseAllCoursesMasterData) {
-            global.__baseAllCoursesMasterData = global.allCoursesMasterData.slice();
+            global.__baseAllCoursesMasterData = masterRef.slice();
         }
         const deletedIds = loadDeletedCourseIds();
         const customList = loadCustomCourses();
@@ -520,8 +532,8 @@
             .concat(global.__baseAllCoursesMasterData)
             .filter(function (c) { return !deletedIds.includes(c.id || c.name); })
             .map(applyCourseOverrides);
-        global.allCoursesMasterData.length = 0;
-        Array.prototype.push.apply(global.allCoursesMasterData, combined);
+        masterRef.length = 0;
+        Array.prototype.push.apply(masterRef, combined);
     }
 
     if (document.readyState === "loading") {
@@ -553,5 +565,294 @@
         saveContactCards: saveContactCards,
         syncMergedCourses: syncMergedCourses,
         DEFAULT_THUMBNAIL_FALLBACK: DEFAULT_THUMBNAIL_FALLBACK
+    };
+
+    var PERSONAL_COURSES_KEY = "fch_personal_courses";
+
+    function loadPersonalCourses() {
+        try {
+            var list = JSON.parse(localStorage.getItem(PERSONAL_COURSES_KEY));
+            return Array.isArray(list) ? list : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function savePersonalCourses(list) {
+        try {
+            localStorage.setItem(PERSONAL_COURSES_KEY, JSON.stringify(list));
+        } catch (e) {}
+    }
+
+    function initPersonalPlayerSection(options) {
+        var opts = options || {};
+        var onCountChange = typeof opts.onCountChange === "function" ? opts.onCountChange : null;
+        var addBtn = document.getElementById("ppAddCourseBtn");
+        var form = document.getElementById("ppCourseForm");
+        var formTitle = document.getElementById("ppFormTitle");
+        var editIdInput = document.getElementById("ppEditId");
+        var nameInput = document.getElementById("ppCourseName");
+        var urlInput = document.getElementById("ppCourseUrl");
+        var urlBadge = document.getElementById("ppUrlBadge");
+        var customThumbInput = document.getElementById("ppCustomThumbUrl");
+        var customFileInput = document.getElementById("ppCustomThumbFile");
+        var previewImg = document.getElementById("ppThumbPreview");
+        var formError = document.getElementById("ppFormError");
+        var cancelBtn = document.getElementById("ppCancelBtn");
+        var ppGrid = document.getElementById("personalCourseGrid");
+
+        if (!form || !ppGrid) return;
+        if (form.dataset.ppInitialized === "true") {
+            if (typeof form._renderPersonalCards === "function") form._renderPersonalCards();
+            return;
+        }
+        form.dataset.ppInitialized = "true";
+
+        var detectedAutoThumb = "";
+        var detectToken = 0;
+
+        function setPreviewSrc(src, vid) {
+            if (!previewImg) return;
+            previewImg.removeAttribute("data-fb-step");
+            previewImg.setAttribute("data-yt-vid", vid || "");
+            previewImg.onerror = function () {
+                handleThumbnailError(previewImg);
+            };
+            previewImg.src = src || DEFAULT_THUMBNAIL_FALLBACK;
+        }
+
+        function updateThumbnailDetection() {
+            var urlVal = urlInput ? urlInput.value.trim() : "";
+            var customVal = customThumbInput ? customThumbInput.value.trim() : "";
+            var parsed = parseYouTubeUrl(urlVal);
+
+            if (urlBadge) {
+                if (parsed.playlistId) {
+                    urlBadge.textContent = "Detected Playlist ID: " + parsed.playlistId;
+                    urlBadge.className = "pp-detect-badge is-valid";
+                } else if (parsed.videoId) {
+                    urlBadge.textContent = "Detected Video ID: " + parsed.videoId;
+                    urlBadge.className = "pp-detect-badge is-valid";
+                } else if (urlVal.length > 0) {
+                    urlBadge.textContent = "Please enter a valid YouTube playlist or video URL";
+                    urlBadge.className = "pp-detect-badge is-invalid";
+                } else {
+                    urlBadge.textContent = "Paste a YouTube playlist or video URL";
+                    urlBadge.className = "pp-detect-badge";
+                }
+            }
+
+            if (customVal) {
+                setPreviewSrc(customVal, parsed.videoId || "");
+                return;
+            }
+
+            if (parsed.videoId) {
+                detectedAutoThumb = getYouTubeThumbnailUrl(parsed.videoId, "hqdefault");
+                setPreviewSrc(detectedAutoThumb, parsed.videoId);
+                return;
+            }
+
+            if (parsed.playlistId) {
+                var myToken = ++detectToken;
+                setPreviewSrc(DEFAULT_THUMBNAIL_FALLBACK, "");
+                fetch("https://noembed.com/embed?url=" + encodeURIComponent(urlVal))
+                    .then(function (res) { return res.ok ? res.json() : null; })
+                    .then(function (data) {
+                        if (myToken !== detectToken) return;
+                        if (data && !data.error && data.thumbnail_url) {
+                            detectedAutoThumb = data.thumbnail_url;
+                            if (!customThumbInput || !customThumbInput.value.trim()) {
+                                setPreviewSrc(detectedAutoThumb, "");
+                            }
+                        } else {
+                            detectedAutoThumb = "";
+                        }
+                    })
+                    .catch(function () {
+                        if (myToken === detectToken) detectedAutoThumb = "";
+                    });
+                return;
+            }
+
+            detectedAutoThumb = "";
+            setPreviewSrc(DEFAULT_THUMBNAIL_FALLBACK, "");
+        }
+
+        function openForm(course) {
+            if (formError) formError.style.display = "none";
+            if (course) {
+                if (formTitle) formTitle.textContent = "Edit Personal Course";
+                if (editIdInput) editIdInput.value = course.id;
+                if (nameInput) nameInput.value = course.name || "";
+                if (urlInput) urlInput.value = course.link || "";
+                if (customThumbInput) customThumbInput.value = course.customThumbnail || "";
+                detectedAutoThumb = course.autoThumbnail || "";
+            } else {
+                if (formTitle) formTitle.textContent = "Add New Personal Course";
+                if (editIdInput) editIdInput.value = "";
+                form.reset();
+                detectedAutoThumb = "";
+            }
+            form.style.display = "block";
+            updateThumbnailDetection();
+            if (nameInput) nameInput.focus();
+        }
+
+        function closeForm() {
+            form.style.display = "none";
+            form.reset();
+            if (editIdInput) editIdInput.value = "";
+            if (formError) formError.style.display = "none";
+        }
+
+        function renderPersonalCards() {
+            var list = loadPersonalCourses();
+            ppGrid.innerHTML = "";
+            if (onCountChange) onCountChange(list.length);
+
+            if (list.length === 0) {
+                ppGrid.innerHTML = '<p class="pp-empty-msg">No personal courses added yet. Click "Add Personal Course" to build your personal playlist.</p>';
+                return;
+            }
+
+            list.forEach(function (course) {
+                var thumb = course.customThumbnail || course.autoThumbnail || resolveCourseThumbnail(course);
+                var playerHref = "course-player.html?personal=" + encodeURIComponent(course.id);
+                var card = document.createElement("div");
+                card.className = "pp-card";
+                card.setAttribute("data-personal-id", course.id);
+                card.innerHTML =
+                    '<a href="' + playerHref + '" class="pp-card-thumb-wrap" aria-label="Play ' + String(course.name || "").replace(/"/g, "&quot;") + '">' +
+                        '<img src="' + thumb + '" alt="" loading="lazy" onerror="FreeCourseYouTube.handleThumbnailError(this)"/>' +
+                    '</a>' +
+                    '<div class="pp-card-body">' +
+                        '<h3><a href="' + playerHref + '" class="pp-card-title-link"></a></h3>' +
+                        '<div class="pp-card-actions">' +
+                            '<a href="' + playerHref + '" class="pp-play-btn">' +
+                                '<i class="fas fa-play"></i> Play Course' +
+                            '</a>' +
+                            '<button type="button" class="pp-icon-btn" data-pp-edit="' + course.id + '" title="Edit Course" aria-label="Edit Course">' +
+                                '<i class="fas fa-edit"></i>' +
+                            '</button>' +
+                            '<button type="button" class="pp-icon-btn danger" data-pp-del="' + course.id + '" title="Delete Course" aria-label="Delete Course">' +
+                                '<i class="fas fa-trash"></i>' +
+                            '</button>' +
+                        '</div>' +
+                    '</div>';
+                var imgEl = card.querySelector(".pp-card-thumb-wrap img");
+                if (imgEl) imgEl.alt = course.name || "Personal Course";
+                var titleLink = card.querySelector(".pp-card-title-link");
+                if (titleLink) titleLink.textContent = course.name || "";
+                ppGrid.appendChild(card);
+            });
+
+            ppGrid.querySelectorAll("[data-pp-edit]").forEach(function (btn) {
+                btn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    var id = btn.getAttribute("data-pp-edit");
+                    var target = loadPersonalCourses().find(function (c) { return c.id === id; });
+                    if (target) openForm(target);
+                });
+            });
+
+            ppGrid.querySelectorAll("[data-pp-del]").forEach(function (btn) {
+                btn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    var id = btn.getAttribute("data-pp-del");
+                    if (confirm("Delete this personal course?")) {
+                        var next = loadPersonalCourses().filter(function (c) { return c.id !== id; });
+                        savePersonalCourses(next);
+                        renderPersonalCards();
+                    }
+                });
+            });
+        }
+
+        form._renderPersonalCards = renderPersonalCards;
+
+        if (addBtn) addBtn.addEventListener("click", function () { openForm(null); });
+        if (cancelBtn) cancelBtn.addEventListener("click", closeForm);
+        if (urlInput) urlInput.addEventListener("input", updateThumbnailDetection);
+        if (customThumbInput) customThumbInput.addEventListener("input", updateThumbnailDetection);
+
+        if (customFileInput) {
+            customFileInput.addEventListener("change", function (e) {
+                var file = e.target.files && e.target.files[0];
+                if (!file) return;
+                var reader = new FileReader();
+                reader.onload = function (ev) {
+                    if (customThumbInput && ev.target && ev.target.result) {
+                        customThumbInput.value = ev.target.result;
+                        updateThumbnailDetection();
+                    }
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        form.addEventListener("submit", function (e) {
+            e.preventDefault();
+            var nameVal = nameInput ? nameInput.value.trim() : "";
+            var urlVal = urlInput ? urlInput.value.trim() : "";
+            var customVal = customThumbInput ? customThumbInput.value.trim() : "";
+            var parsed = parseYouTubeUrl(urlVal);
+
+            if (!nameVal || !parsed.isYouTube) {
+                if (formError) {
+                    formError.textContent = "Please enter a Course Name and a valid YouTube Playlist or Video URL.";
+                    formError.style.display = "block";
+                }
+                return;
+            }
+
+            if (formError) formError.style.display = "none";
+
+            var autoThumb = parsed.videoId
+                ? getYouTubeThumbnailUrl(parsed.videoId, "hqdefault")
+                : (detectedAutoThumb || DEFAULT_THUMBNAIL_FALLBACK);
+
+            var list = loadPersonalCourses();
+            var editId = editIdInput ? editIdInput.value.trim() : "";
+
+            if (editId) {
+                var idx = list.findIndex(function (c) { return c.id === editId; });
+                if (idx > -1) {
+                    list[idx] = Object.assign({}, list[idx], {
+                        name: nameVal,
+                        link: urlVal,
+                        playlistId: parsed.playlistId || "",
+                        youtubeVideoId: parsed.videoId || "",
+                        autoThumbnail: autoThumb,
+                        customThumbnail: customVal
+                    });
+                }
+            } else {
+                list.unshift({
+                    id: "pp-" + Date.now(),
+                    name: nameVal,
+                    category: "Personal Player",
+                    desc: "Personal YouTube Course",
+                    link: urlVal,
+                    playlistId: parsed.playlistId || "",
+                    youtubeVideoId: parsed.videoId || "",
+                    autoThumbnail: autoThumb,
+                    customThumbnail: customVal
+                });
+            }
+
+            savePersonalCourses(list);
+            closeForm();
+            renderPersonalCards();
+        });
+
+        renderPersonalCards();
+    }
+
+    global.FreeCoursePersonalPlayer = {
+        PERSONAL_COURSES_KEY: PERSONAL_COURSES_KEY,
+        loadPersonalCourses: loadPersonalCourses,
+        savePersonalCourses: savePersonalCourses,
+        initPersonalPlayerSection: initPersonalPlayerSection
     };
 })(window);

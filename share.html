@@ -53,15 +53,15 @@
       const courseId = params.get('id') || params.get('course');
       const categoryKey = params.get('cat') || params.get('category');
 
-      let destination = "https://freecoursehub.xyz/sections/Courses.html";
+      let destination = "sections/Courses.html";
 
       // 1. Agar Course ID aayi hai:
       if (courseId) {
-        destination = "https://freecoursehub.xyz/sections/Courses.html?course=" + encodeURIComponent(courseId);
+        destination = "sections/Courses.html?course=" + encodeURIComponent(courseId);
       } 
       // 2. Agar Category Key aayi hai:
       else if (categoryKey) {
-        destination = "https://freecoursehub.xyz/sections/Categories.html?category=" + encodeURIComponent(categoryKey);
+        destination = "sections/Courses.html?category=" + encodeURIComponent(categoryKey);
       }
 
       // Smooth fast redirect

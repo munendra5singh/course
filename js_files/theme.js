@@ -1,24 +1,40 @@
 // 1. THEME ENGINE
+function syncThemeIcons(isDark) {
+    document.querySelectorAll(".theme-toggle-btn i, .drawer-links button i").forEach(icon => {
+        icon.className = isDark ? "fas fa-sun" : "fas fa-moon";
+    });
+}
+
 function toggleTheme() {
     const isDark = document.body.classList.toggle("dark-mode");
-    localStorage.setItem("siteTheme", isDark ? "dark" : "light");
-    const icon = document.querySelector(".theme-toggle-btn i");
-    if (icon) icon.className = isDark ? "fas fa-sun" : "fas fa-moon";
+    try { localStorage.setItem("siteTheme", isDark ? "dark" : "light"); } catch (e) {}
+    syncThemeIcons(isDark);
 }
 
 function initThemeSync() {
-    if (localStorage.getItem("siteTheme") === "dark") {
+    let saved = "light";
+    try { saved = localStorage.getItem("siteTheme") || "light"; } catch (e) {}
+    const isDark = saved === "dark";
+    if (isDark) {
         document.body.classList.add("dark-mode");
-        const icon = document.querySelector(".theme-toggle-btn i");
-        if (icon) icon.className = "fas fa-sun";
     }
+    syncThemeIcons(isDark);
 }
 
 // 2. FAVORITES & SHARE ENGINE
+function safeGetFavoritesList() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem("favorites"));
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+        return [];
+    }
+}
+
 function toggleFavorite(event, courseId) {
     event.preventDefault();
     event.stopPropagation();
-    let favs = JSON.parse(localStorage.getItem("favorites")) || [];
+    let favs = safeGetFavoritesList();
     const icon = event.currentTarget.querySelector("i");
     const index = favs.indexOf(courseId);
     
@@ -30,7 +46,7 @@ function toggleFavorite(event, courseId) {
         isAdded = true;
     }
     
-    localStorage.setItem("favorites", JSON.stringify(favs));
+    try { localStorage.setItem("favorites", JSON.stringify(favs)); } catch (e) {}
     if (icon) {
         icon.className = isAdded ? "fas fa-heart" : "far fa-heart";
     }
@@ -40,18 +56,22 @@ function shareCourse(event, courseId, name) {
     event.preventDefault();
     event.stopPropagation();
     
-    // फिक्स: बीच से /FreeCourseHub/ हटा दिया गया है ताकि सीधा कस्टम डोमेन इस्तेमाल हो
-    const shareUrl = `${window.location.origin}/share.html?id=${courseId}`;
+    const shareUrl = `${window.location.origin}/share.html?id=${encodeURIComponent(courseId)}`;
     
     if (navigator.share) {
         navigator.share({
             title: name,
             text: "Check out this amazing free course!",
             url: shareUrl
-        }).catch(console.error);
+        }).catch(() => {});
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareUrl).then(() => {
+            alert("Link copied! Now sharing with a rich preview.");
+        }).catch(() => {
+            alert("Course Link: " + shareUrl);
+        });
     } else {
-        navigator.clipboard.writeText(shareUrl);
-        alert("Link copied! Now sharing with a rich preview.");
+        alert("Course Link: " + shareUrl);
     }
 }
 // 3. MASTER RENDERER (IQ 1000 सुधार: अब यह रेंडर होने के बाद True रिटर्न करता है)

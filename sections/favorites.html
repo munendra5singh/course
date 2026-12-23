@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta content="width=device-width, initial-scale=1.0, maximum-scale=5.0" name="viewport"/>
-  <title>About Us | FreeCourseHub - Free Online Learning Directory</title>
+  <title>My Learning | FreeCourseHub - Free Online Learning Directory</title>
 
   <!-- SEO Meta Tags -->
   <meta name="description" content="Learn about FreeCourseHub, our mission to make high-quality programming, AI, and digital skills education accessible to everyone for free."/>
@@ -36,7 +36,7 @@
 
   <!-- Icons -->
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon.png"/>
-  <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="../favicon.png"/>
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="../css_files/style.css"/>
@@ -53,10 +53,9 @@
 <ul class="nav-links">
 <li><a href="../index.html">Home</a></li>
 <li><a href="../sections/Courses.html">Courses</a></li>
-<li><a href="../sections/Categories.html">Categories</a></li>
 <li><a href="../sections/blog.html">Blog</a></li>
 <li><a href="../sections/contact.html">Contact</a></li>
-<li><a class="active" href="../sections/favorites.html">Favorites ❤️</a></li>
+<li><a class="active" href="../sections/favorites.html">My Learning</a></li>
 </ul>
 <div class="nav-right-tools">
 <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Theme">
@@ -70,8 +69,8 @@
 <section class="hero-container">
 <div class="hero-card">
 <div class="hero-left-content">
-<h1>My Favorite Playlist</h1>
-<p>Your personalized saved learning tracks. Revisit, continue, and master your saved courses whenever you are ready!</p>
+<h1>My Learning</h1>
+<p>Access your liked courses and watch history in one place. Track your progress and pick up right where you left off!</p>
 <div class="hero-actions">
 <a class="hero-pill-btn" href="../sections/Courses.html">+ Add More Courses</a>
 </div>
@@ -81,14 +80,90 @@
 </div>
 </div>
 </section>
-<!-- Favorites Grid Section -->
+<!-- My Learning Tabs & Panels -->
 <section class="fav-container">
+<div class="ml-tabs-bar" role="tablist" aria-label="My Learning sections">
+<button type="button" class="ml-tab-btn active" id="tabLikedBtn" role="tab" aria-selected="true" aria-controls="likedCoursesPanel" data-tab="liked">
+<span class="ml-tab-label"><span aria-hidden="true">❤️</span> Liked Courses</span>
+<span class="ml-tab-count" id="likedCountBadge">0</span>
+</button>
+<button type="button" class="ml-tab-btn" id="tabHistoryBtn" role="tab" aria-selected="false" aria-controls="watchHistoryPanel" data-tab="history">
+<span class="ml-tab-label"><span aria-hidden="true">🕒</span> Watch History</span>
+<span class="ml-tab-count" id="historyCountBadge">0</span>
+</button>
+<button type="button" class="ml-tab-btn" id="tabPersonalBtn" role="tab" aria-selected="false" aria-controls="personalPlayerPanel" data-tab="personal">
+<span class="ml-tab-label"><span aria-hidden="true">▶️</span> Personal Player</span>
+<span class="ml-tab-count" id="personalCountBadge">0</span>
+</button>
+</div>
+<div id="likedCoursesPanel" class="ml-tab-panel active" role="tabpanel" aria-labelledby="tabLikedBtn">
 <div class="course-grid" id="favoritesGrid">
 <div class="empty-message">
 <i aria-hidden="true" class="far fa-heart" style="font-size: 50px; color: #ef4444; margin-bottom: 15px;"></i>
 <h2>Loading your collection...</h2>
-<p style="margin-bottom:20px; color: var(--text-muted);">Please wait while we retrieve your saved learning playlist.</p>
+<p style="margin-bottom:20px; color: var(--text-muted);">Please wait while we retrieve your liked courses.</p>
 </div>
+</div>
+</div>
+<div id="watchHistoryPanel" class="ml-tab-panel" role="tabpanel" aria-labelledby="tabHistoryBtn" hidden>
+<div class="course-grid" id="watchHistoryGrid">
+<div class="empty-message">
+<i aria-hidden="true" class="fas fa-history" style="font-size: 50px; color: var(--brand); margin-bottom: 15px;"></i>
+<h2>No watch history yet</h2>
+<p style="margin-bottom:20px; color: var(--text-muted);">Start playing any course video and your watch history will appear here.</p>
+<a href="Courses.html" class="hero-pill-btn" style="background: var(--brand); color:#fff;">Explore Courses</a>
+</div>
+</div>
+</div>
+<div id="personalPlayerPanel" class="ml-tab-panel" role="tabpanel" aria-labelledby="tabPersonalBtn" hidden>
+<section class="personal-player-section ml-personal-section" id="personalPlayerSection" aria-label="Personal Player">
+<div class="pp-header-row">
+<div class="pp-title-group">
+<h2><i class="fas fa-play-circle" aria-hidden="true"></i> Personal Player</h2>
+<p>Save your own YouTube playlists and watch them inside FreeCourseHub.</p>
+</div>
+<button type="button" class="pp-add-btn" id="ppAddCourseBtn">
+<i class="fas fa-plus" aria-hidden="true"></i> Add Personal Course
+</button>
+</div>
+<form class="pp-form-card" id="ppCourseForm" style="display:none;" novalidate>
+<input type="hidden" id="ppEditId" value=""/>
+<h3 class="pp-form-title" id="ppFormTitle">Add New Personal Course</h3>
+<div class="pp-form-grid">
+<div class="pp-fields-col">
+<div class="pp-field">
+<label for="ppCourseName">Course Name *</label>
+<input type="text" id="ppCourseName" placeholder="e.g. My React Playlist" required/>
+</div>
+<div class="pp-field">
+<label for="ppCourseUrl">YouTube Playlist URL *</label>
+<input type="url" id="ppCourseUrl" placeholder="https://www.youtube.com/playlist?list=..." required/>
+<span class="pp-detect-badge" id="ppUrlBadge">Paste a YouTube playlist or video URL</span>
+</div>
+<div class="pp-field">
+<label for="ppCustomThumbUrl">Custom Thumbnail URL (Optional)</label>
+<input type="url" id="ppCustomThumbUrl" placeholder="Auto-detected from YouTube if left blank"/>
+</div>
+<div class="pp-field">
+<label for="ppCustomThumbFile">Or Upload Thumbnail Image</label>
+<input type="file" id="ppCustomThumbFile" accept="image/*"/>
+</div>
+</div>
+<div class="pp-preview-col">
+<span class="pp-preview-label">Thumbnail Preview</span>
+<div class="pp-preview-frame">
+<img id="ppThumbPreview" alt="Personal Course Thumbnail Preview"/>
+</div>
+</div>
+</div>
+<p class="pp-error-msg" id="ppFormError" style="display:none;"></p>
+<div class="pp-form-actions">
+<button type="button" class="pp-btn-sec" id="ppCancelBtn">Cancel</button>
+<button type="submit" class="pp-btn-pri" id="ppSaveBtn">Save Course</button>
+</div>
+</form>
+<div class="pp-grid" id="personalCourseGrid"></div>
+</section>
 </div>
 </section>
 <!-- Balanced Full Width Footer -->
@@ -108,7 +183,6 @@
 <ul class="footer-list">
 <li><a href="../index.html">Home</a></li>
 <li><a href="../sections/Courses.html">Courses</a></li>
-<li><a href="../sections/Categories.html">Categories</a></li>
 <li><a href="../sections/blog.html">Blog Articles</a></li>
 </ul>
 </div>
@@ -119,7 +193,7 @@
 <li><a href="../sections/contact.html">Contact Us</a></li>
 <li><a href="../sections/about.html">About Us</a></li>
 <li><a href="../sections/privacy-policy.html">Privacy Policy</a></li>
-<li><a href="../sections/favorites.html">My Favorites ❤️</a></li>
+<li><a href="../sections/favorites.html">My Learning</a></li>
 </ul>
 </div>
 <!-- Column 4: Connect With Us -->
@@ -155,9 +229,6 @@
 </a>
 <a class="mobile-nav-item" href="../sections/Courses.html" title="Courses">
 <i class="fas fa-book-open"></i>
-</a>
-<a class="mobile-nav-item" href="../sections/Categories.html" title="Categories">
-<i class="fas fa-shapes"></i>
 </a>
 <a class="mobile-nav-item active" href="../sections/favorites.html" title="Favorites">
 <i class="fas fa-heart"></i>
@@ -205,54 +276,256 @@
 </div>
 <!-- Scripts -->
 <script>
-        // --- Favorites Dynamic Render Logic ---
+        // --- My Learning Dynamic Render Logic ---
+        function escapeHtml(str) {
+            return String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function findCourseById(courseId) {
+            if (typeof allCoursesMasterData === "undefined") return null;
+            return allCoursesMasterData.find(c => (c.id === courseId || c.name === courseId)) || null;
+        }
+
+        function getCourseProgressSummary(courseData) {
+            const cid = courseData.id || courseData.name;
+            let activityMap = {};
+            let completedArr = [];
+            try {
+                activityMap = JSON.parse(localStorage.getItem("fch_course_activity")) || {};
+            } catch (e) { activityMap = {}; }
+            try {
+                const raw = JSON.parse(localStorage.getItem("fch_progress_" + cid));
+                if (Array.isArray(raw)) completedArr = raw;
+            } catch (e) { completedArr = []; }
+
+            const act = activityMap[cid] || {};
+            const totalLessons = Number(act.totalLessons) || 0;
+            const completedCount = Math.max(completedArr.length, Number(act.completedCount) || 0);
+            const played = Boolean(act.played || completedCount > 0);
+
+            if (totalLessons > 0) {
+                const percent = Math.min(100, Math.round((completedCount / totalLessons) * 100));
+                return { hasProgress: true, played, completedCount, totalLessons, percent };
+            }
+            if (completedCount > 0) {
+                return { hasProgress: true, played: true, completedCount, totalLessons: 0, percent: null };
+            }
+            return { hasProgress: false, played, completedCount: 0, totalLessons: 0, percent: 0 };
+        }
+
+        function buildProgressMarkup(progress, showWhenZero = false) {
+            if (!progress.hasProgress && !showWhenZero) return "";
+            if (progress.totalLessons > 0) {
+                const pct = progress.percent !== null ? progress.percent : 0;
+                return `
+                    <div class="ml-card-progress">
+                        <div class="ml-card-progress-head">
+                            <span>Learning Progress</span>
+                            <span>${pct}%</span>
+                        </div>
+                        <div class="ml-card-progress-track">
+                            <div class="ml-card-progress-fill" style="width: ${pct}%;"></div>
+                        </div>
+                        <div class="ml-card-progress-meta">${progress.completedCount} / ${progress.totalLessons} Lessons Completed</div>
+                    </div>
+                `;
+            }
+            if (progress.completedCount > 0) {
+                return `
+                    <div class="ml-card-progress">
+                        <div class="ml-card-progress-meta">${progress.completedCount} Lesson${progress.completedCount === 1 ? "" : "s"} Completed</div>
+                    </div>
+                `;
+            }
+            return `
+                <div class="ml-card-progress">
+                    <div class="ml-card-progress-head">
+                        <span>Learning Progress</span>
+                        <span>0%</span>
+                    </div>
+                    <div class="ml-card-progress-track">
+                        <div class="ml-card-progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="ml-card-progress-meta">In Progress</div>
+                </div>
+            `;
+        }
+
+        function formatLastWatched(isoString) {
+            if (!isoString) return "Recently watched";
+            const d = new Date(isoString);
+            if (Number.isNaN(d.getTime())) return "Recently watched";
+            return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) +
+                " • " +
+                d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+        }
+
+        function updateTabCounts(likedCount, historyCount, personalCount) {
+            const likedBadge = document.getElementById("likedCountBadge");
+            const historyBadge = document.getElementById("historyCountBadge");
+            const personalBadge = document.getElementById("personalCountBadge");
+            if (likedBadge && typeof likedCount === "number") likedBadge.textContent = String(likedCount);
+            if (historyBadge && typeof historyCount === "number") historyBadge.textContent = String(historyCount);
+            if (personalBadge && typeof personalCount === "number") personalBadge.textContent = String(personalCount);
+        }
+
         function displayFavorites() {
             const favoritesGrid = document.getElementById("favoritesGrid");
-            const favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+            let favorites = [];
+            try {
+                favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+            } catch (e) { favorites = []; }
 
-            if (!favoritesGrid) return; 
+            if (!favoritesGrid) return;
+            favoritesGrid.innerHTML = "";
 
-            favoritesGrid.innerHTML = ""; 
+            const matchedCourses = (typeof allCoursesMasterData !== "undefined")
+                ? favorites.map(findCourseById).filter(Boolean)
+                : [];
 
-            if (favorites.length === 0) {
+            updateTabCounts(matchedCourses.length, null);
+
+            if (matchedCourses.length === 0) {
                 favoritesGrid.innerHTML = `
                     <div class="empty-message">
                         <i class="far fa-heart" aria-hidden="true" style="font-size: 50px; color: #ef4444; margin-bottom: 15px;"></i>
-                        <h2>You haven't saved any courses yet!</h2>
-                        <p style="margin-bottom:20px; color: var(--text-muted);">Browse our verified course tracks and tap the ❤️ button to build your playlist.</p>
+                        <h2>No liked courses yet</h2>
+                        <p style="margin-bottom:20px; color: var(--text-muted);">Browse our free courses and tap the ❤️ button to save your favorites here.</p>
                         <a href="Courses.html" class="hero-pill-btn" style="background: var(--brand); color:#fff;">Browse All Courses</a>
                     </div>
                 `;
                 return;
             }
 
-            if (typeof allCoursesMasterData === 'undefined') return;
+            matchedCourses.forEach(courseData => {
+                const cid = courseData.id || courseData.name;
+                const desc = courseData.desc || courseData.description || "Learn this skill effectively.";
+                const progress = getCourseProgressSummary(courseData);
+                const linkAttrs = (typeof FreeCourseYouTube !== "undefined")
+                    ? FreeCourseYouTube.getCourseLinkAttrs(courseData, "course-player.html")
+                    : `href="${courseData.link}" target="_blank" rel="noopener noreferrer"`;
+                const imgAttrs = (typeof FreeCourseYouTube !== "undefined")
+                    ? FreeCourseYouTube.getCourseImageAttrs(courseData)
+                    : `src="${courseData.img}"`;
+                const ctaLabel = (progress.hasProgress || progress.played) ? "Continue Learning" : "View Course";
 
-            favorites.forEach(courseId => {
-                const courseData = allCoursesMasterData.find(c => (c.id === courseId || c.name === courseId));
+                const card = document.createElement("div");
+                card.className = "course-card ml-course-card";
+                card.innerHTML = `
+                    <button class="fav-btn" onclick="removeFavorite(event, '${escapeHtml(cid).replace(/'/g, "\\'")}')" title="Remove from Liked Courses" aria-label="Remove ${escapeHtml(courseData.name)} from Liked Courses">
+                        <i class="fas fa-heart" style="color: #ef4444;"></i>
+                    </button>
+                    <img ${imgAttrs} alt="${escapeHtml(courseData.name)}" loading="lazy">
+                    <h3>${escapeHtml(courseData.name)}</h3>
+                    <p>${escapeHtml(desc)}</p>
+                    ${buildProgressMarkup(progress, false)}
+                    <a ${linkAttrs} class="course-btn"><i class="fas fa-play" style="margin-right:6px;"></i> ${ctaLabel}</a>
+                `;
+                favoritesGrid.appendChild(card);
+            });
+        }
 
-                if (courseData) {
-                    const desc = courseData.desc || courseData.description || "Learn this skill effectively.";
-                    const linkAttrs = (typeof FreeCourseYouTube !== 'undefined')
-                        ? FreeCourseYouTube.getCourseLinkAttrs(courseData, "course-player.html")
-                        : `href="${courseData.link}" target="_blank" rel="noopener noreferrer"`;
-                    const imgAttrs = (typeof FreeCourseYouTube !== 'undefined')
-                        ? FreeCourseYouTube.getCourseImageAttrs(courseData)
-                        : `src="${courseData.img}"`;
-                    const card = document.createElement("div");
-                    card.className = "course-card";
-                    card.innerHTML = `
-                        <button class="fav-btn" onclick="removeFavorite(event, '${courseData.id || courseData.name}')" title="Remove from favorites" aria-label="Remove ${courseData.name}">
-                            <i class="fas fa-heart" style="color: #ef4444;"></i>
-                        </button>
-                        <img ${imgAttrs} alt="${courseData.name}" loading="lazy">
-                        <h3>${courseData.name}</h3>
-                        <p>${desc}</p>
-                        <a ${linkAttrs} class="course-btn"><i class="fas fa-play" style="margin-right:6px;"></i> Start Learning</a>
-                    `;
-                    favoritesGrid.appendChild(card);
+        function displayWatchHistory() {
+            const historyGrid = document.getElementById("watchHistoryGrid");
+            if (!historyGrid) return;
+
+            let rawHistory = [];
+            try {
+                rawHistory = JSON.parse(localStorage.getItem("fch_watch_history")) || [];
+            } catch (e) { rawHistory = []; }
+
+            const dedupMap = new Map();
+            if (Array.isArray(rawHistory)) {
+                rawHistory.forEach(item => {
+                    if (!item || !item.courseId) return;
+                    const existing = dedupMap.get(item.courseId);
+                    const itemTime = new Date(item.lastWatchedAt || 0).getTime() || 0;
+                    const existingTime = existing ? (new Date(existing.lastWatchedAt || 0).getTime() || 0) : -1;
+                    if (!existing || itemTime >= existingTime) {
+                        dedupMap.set(item.courseId, item);
+                    }
+                });
+            }
+
+            const sortedEntries = Array.from(dedupMap.values())
+                .sort((a, b) => (new Date(b.lastWatchedAt || 0).getTime() || 0) - (new Date(a.lastWatchedAt || 0).getTime() || 0))
+                .map(entry => ({ entry, courseData: findCourseById(entry.courseId) }))
+                .filter(pair => Boolean(pair.courseData));
+
+            updateTabCounts(null, sortedEntries.length);
+            historyGrid.innerHTML = "";
+
+            if (sortedEntries.length === 0) {
+                historyGrid.innerHTML = `
+                    <div class="empty-message">
+                        <i class="fas fa-history" aria-hidden="true" style="font-size: 50px; color: var(--brand); margin-bottom: 15px;"></i>
+                        <h2>No watch history yet</h2>
+                        <p style="margin-bottom:20px; color: var(--text-muted);">Start playing any course video and it will appear here with your progress.</p>
+                        <a href="Courses.html" class="hero-pill-btn" style="background: var(--brand); color:#fff;">Explore Courses</a>
+                    </div>
+                `;
+                return;
+            }
+
+            sortedEntries.forEach(({ entry, courseData }) => {
+                const progress = getCourseProgressSummary(courseData);
+                const linkAttrs = (typeof FreeCourseYouTube !== "undefined")
+                    ? FreeCourseYouTube.getCourseLinkAttrs(courseData, "course-player.html")
+                    : `href="${courseData.link}" target="_blank" rel="noopener noreferrer"`;
+                const imgAttrs = (typeof FreeCourseYouTube !== "undefined")
+                    ? FreeCourseYouTube.getCourseImageAttrs(courseData)
+                    : `src="${courseData.img}"`;
+
+                const card = document.createElement("div");
+                card.className = "course-card ml-course-card ml-history-card";
+                card.innerHTML = `
+                    <img ${imgAttrs} alt="${escapeHtml(courseData.name)}" loading="lazy">
+                    <div class="ml-history-meta">
+                        <span class="ml-history-badge"><i class="far fa-clock" aria-hidden="true"></i> Last Watched</span>
+                        <span class="ml-history-time">${escapeHtml(formatLastWatched(entry.lastWatchedAt))}</span>
+                    </div>
+                    <h3>${escapeHtml(courseData.name)}</h3>
+                    ${buildProgressMarkup(progress, true)}
+                    <a ${linkAttrs} class="course-btn"><i class="fas fa-play" style="margin-right:6px;"></i> Continue Watching</a>
+                `;
+                historyGrid.appendChild(card);
+            });
+        }
+
+        function switchMyLearningTab(tabName) {
+            const activeTab = (tabName === "history" || tabName === "personal") ? tabName : "liked";
+            const tabs = [
+                { key: "liked", btn: document.getElementById("tabLikedBtn"), panel: document.getElementById("likedCoursesPanel") },
+                { key: "history", btn: document.getElementById("tabHistoryBtn"), panel: document.getElementById("watchHistoryPanel") },
+                { key: "personal", btn: document.getElementById("tabPersonalBtn"), panel: document.getElementById("personalPlayerPanel") }
+            ];
+
+            tabs.forEach(item => {
+                const isActive = item.key === activeTab;
+                if (item.btn) {
+                    item.btn.classList.toggle("active", isActive);
+                    item.btn.setAttribute("aria-selected", String(isActive));
+                }
+                if (item.panel) {
+                    item.panel.classList.toggle("active", isActive);
+                    item.panel.hidden = !isActive;
                 }
             });
+        }
+
+        function renderMyLearning() {
+            displayFavorites();
+            displayWatchHistory();
+            if (typeof FreeCoursePersonalPlayer !== "undefined") {
+                FreeCoursePersonalPlayer.initPersonalPlayerSection({
+                    onCountChange: count => updateTabCounts(null, null, count)
+                });
+            }
         }
 
         function removeFavorite(event, courseId) {
@@ -260,11 +533,24 @@
             let favorites = JSON.parse(localStorage.getItem("favorites")) || [];
             favorites = favorites.filter(id => id !== courseId);
             localStorage.setItem("favorites", JSON.stringify(favorites));
-            displayFavorites(); 
+            displayFavorites();
         }
 
         document.addEventListener("DOMContentLoaded", () => {
-            displayFavorites();
+            const tabLikedBtn = document.getElementById("tabLikedBtn");
+            const tabHistoryBtn = document.getElementById("tabHistoryBtn");
+            const tabPersonalBtn = document.getElementById("tabPersonalBtn");
+            if (tabLikedBtn) tabLikedBtn.addEventListener("click", () => switchMyLearningTab("liked"));
+            if (tabHistoryBtn) tabHistoryBtn.addEventListener("click", () => switchMyLearningTab("history"));
+            if (tabPersonalBtn) tabPersonalBtn.addEventListener("click", () => switchMyLearningTab("personal"));
+
+            const initialTab = new URLSearchParams(window.location.search).get("tab");
+            if (initialTab === "history" || initialTab === "personal") {
+                switchMyLearningTab(initialTab);
+            }
+
+            renderMyLearning();
+            window.addEventListener("storage", renderMyLearning);
 
             // YouTube-Style Scroll Down Hide / Scroll Up Show
             let lastScrollY = window.pageYOffset || document.documentElement.scrollTop;
