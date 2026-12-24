@@ -11,11 +11,16 @@
 
   <!-- Icons -->
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon.png"/>
-  <link rel="apple-touch-icon" sizes="180x180" href="../favicon.png"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="../image/icons/apple-touch-icon.png"/>
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="../css_files/style.css"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
+  <link rel="manifest" href="../manifest.webmanifest"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <meta name="apple-mobile-web-app-title" content="FreeCourseHub"/>
+  <link rel="stylesheet" href="../css_files/pwa.css?v=20261224-nav3"/>
 </head>
 <body class="courses-page player-page">
 
@@ -136,6 +141,12 @@
           <i class="fas fa-th-large"></i> <span>Show Suggestions</span>
         </button>
 
+        <!-- Slow Internet Notice Inside Player Stage -->
+        <div id="playerSlowBanner" style="display:none; position:absolute; left:12px; right:12px; bottom:14px; z-index:25; background:rgba(15,23,42,0.92); color:#f8fafc; border:1px solid rgba(245,158,11,0.45); border-radius:12px; padding:10px 14px; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:0.86rem;">
+          <span><i class="fas fa-exclamation-circle" style="color:#f59e0b; margin-right:6px;"></i>Your connection is slow. The video may take longer to load.</span>
+          <button type="button" class="player-ctrl-btn" id="slowRetryVideoBtn" style="min-height:32px; padding:4px 12px; font-size:0.8rem;"><i class="fas fa-redo"></i> Retry</button>
+        </div>
+
         <!-- Overlay for Embedding Restrictions or Playback Errors -->
         <div class="player-error-overlay" id="playerErrorOverlay" style="display: none;">
           <div class="player-error-content">
@@ -146,6 +157,9 @@
               <button type="button" class="player-ctrl-btn" id="retryVideoBtn">
                 <i class="fas fa-redo"></i> Retry
               </button>
+              <a class="player-ctrl-btn primary" id="errorBackCoursesLink" href="Courses.html" style="display: none; text-decoration: none;">
+                <i class="fas fa-arrow-left"></i> Back to Courses
+              </a>
               <button type="button" class="player-ctrl-btn primary" id="errorNextLessonBtn" style="display: none;">
                 Next Lesson <i class="fas fa-step-forward"></i>
               </button>
@@ -280,44 +294,19 @@
 <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
 <div class="mobile-menu-drawer" id="mobileMenuDrawer">
   <div class="drawer-handle"></div>
-  <ul class="drawer-links">
-    <li>
-      <a href="../sections/blog.html">
-        <i class="fas fa-newspaper"></i>
-        <span>Blog &amp; Roadmaps</span>
-      </a>
-    </li>
-    <li>
-      <a href="../sections/contact.html">
-        <i class="fas fa-envelope"></i>
-        <span>Contact Us</span>
-      </a>
-    </li>
-    <li>
-      <a href="../sections/about.html">
-        <i class="fas fa-info-circle"></i>
-        <span>About Us</span>
-      </a>
-    </li>
-    <li>
-      <a href="../sections/privacy-policy.html">
-        <i class="fas fa-shield-alt"></i>
-        <span>Privacy Policy</span>
-      </a>
-    </li>
-    <li>
-      <button onclick="toggleTheme(); closeDrawer();" type="button">
-        <i class="fas fa-moon"></i>
-        <span>Change Theme (Dark/Light)</span>
-      </button>
-    </li>
-  </ul>
+  <ul class="drawer-links"></ul>
 </div>
 
 <!-- Scripts -->
 <script src="../js_files/all_courses.js"></script>
 <script src="../js_files/youtube-player.js"></script>
+<script src="../js_files/firebase-config.js" type="module"></script>
+<script src="../js_files/site-sync.js?v=20261224-nav" type="module"></script>
 <script src="../js_files/theme.js"></script>
+<script src="../js_files/footer.js"></script>
+<script src="../js_files/analytics.js"></script>
+<script src="../js_files/navigation.js?v=20261224-nav"></script>
+<script src="../js_files/pwa.js?v=20261224-nav"></script>
 
 <script>
   (function () {
@@ -401,10 +390,141 @@
       } catch (e) {}
     }
 
-    function recordWatchHistory() {
+    const RESUME_STORAGE_KEY = "fch_course_resume_v1";
+    let pendingResumeSeconds = 0;
+    let hasAppliedInitialResume = false;
+    let lastResumeSaveAt = 0;
+
+    function getResumeStore() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(RESUME_STORAGE_KEY));
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function getInitialResumeForCourse(courseId, lessonsList) {
+      const params = new URLSearchParams(window.location.search);
+      const urlLesson = params.get("lesson");
+      const urlTime = params.get("t");
+
+      let lessonIndex = 0;
+      let timestamp = 0;
+
+      const store = getResumeStore();
+      const saved = store[courseId] || null;
+      if (saved && typeof saved === "object") {
+        if (typeof saved.lessonIndex === "number" && saved.lessonIndex >= 0) {
+          lessonIndex = saved.lessonIndex;
+        }
+        if (typeof saved.timestamp === "number" && saved.timestamp > 0) {
+          timestamp = Math.floor(saved.timestamp);
+        }
+      } else {
+        try {
+          const hist = JSON.parse(localStorage.getItem("fch_watch_history")) || [];
+          const match = Array.isArray(hist) ? hist.find(function (h) { return h && h.courseId === courseId; }) : null;
+          if (match) {
+            if (typeof match.lastLessonIndex === "number" && match.lastLessonIndex >= 0) {
+              lessonIndex = match.lastLessonIndex;
+            }
+            if (typeof match.lastTimestamp === "number" && match.lastTimestamp > 0) {
+              timestamp = Math.floor(match.lastTimestamp);
+            }
+          }
+        } catch (e) {}
+      }
+
+      if (urlLesson !== null && urlLesson !== "" && !Number.isNaN(Number(urlLesson))) {
+        lessonIndex = Math.max(0, Math.floor(Number(urlLesson)));
+      }
+      if (urlTime !== null && urlTime !== "" && !Number.isNaN(Number(urlTime))) {
+        timestamp = Math.max(0, Math.floor(Number(urlTime)));
+      }
+
+      if (Array.isArray(lessonsList) && lessonsList.length > 0) {
+        if (lessonIndex >= lessonsList.length) {
+          lessonIndex = lessonsList.length - 1;
+        }
+        // If the saved lesson is already completed and timestamp is near 0, advance to next incomplete lesson
+        if (completedLessons.includes(lessonIndex) && timestamp < 5) {
+          const nextInc = lessonsList.findIndex(function (_, i) {
+            return i > lessonIndex && !completedLessons.includes(i);
+          });
+          if (nextInc !== -1) {
+            lessonIndex = nextInc;
+            timestamp = 0;
+          } else {
+            const firstInc = lessonsList.findIndex(function (_, i) {
+              return !completedLessons.includes(i);
+            });
+            if (firstInc !== -1) {
+              lessonIndex = firstInc;
+              timestamp = 0;
+            }
+          }
+        }
+      }
+
+      return { lessonIndex: lessonIndex, timestamp: timestamp };
+    }
+
+    function saveCourseResume(force, overrideLessonIdx, overrideSeconds) {
+      if (!currentCourse) return;
+      const now = Date.now();
+      if (!force && now - lastResumeSaveAt < 4000) return;
+      lastResumeSaveAt = now;
+
+      const courseId = currentCourse.id || currentCourse.name;
+      if (!courseId) return;
+
+      const idx = typeof overrideLessonIdx === "number" ? Math.max(0, overrideLessonIdx) : currentLessonIndex;
+      let sec = 0;
+      if (typeof overrideSeconds === "number" && overrideSeconds >= 0) {
+        sec = Math.floor(overrideSeconds);
+      } else if (ytPlayer && playerReady && typeof ytPlayer.getCurrentTime === "function") {
+        try {
+          sec = Math.max(0, Math.floor(ytPlayer.getCurrentTime() || 0));
+        } catch (e) {
+          sec = Math.max(0, Math.floor(pendingResumeSeconds || 0));
+        }
+      } else {
+        sec = Math.max(0, Math.floor(pendingResumeSeconds || 0));
+      }
+
+      const lessonObj = lessons[idx] || {};
+      const total = lessons.length || 1;
+      const doneCount = completedLessons.filter(function (i) { return i >= 0 && i < total; }).length;
+      const pct = total > 0 ? Math.min(100, Math.round((doneCount / total) * 100)) : 0;
+
+      try {
+        const store = getResumeStore();
+        store[courseId] = {
+          courseId: courseId,
+          lessonIndex: idx,
+          videoId: lessonObj.videoId || "",
+          timestamp: sec,
+          lessonTitle: lessonObj.title || ("Lesson " + (idx + 1)),
+          completed: doneCount >= total,
+          totalLessons: total,
+          completedCount: doneCount,
+          percent: pct,
+          updatedAt: now
+        };
+        localStorage.setItem(RESUME_STORAGE_KEY, JSON.stringify(store));
+      } catch (e) {}
+
+      recordWatchHistory(idx, sec);
+    }
+
+    function recordWatchHistory(overrideIdx, overrideSec) {
       if (!currentCourse) return;
       const courseId = currentCourse.id || currentCourse.name;
       if (!courseId) return;
+      const idx = typeof overrideIdx === "number" ? overrideIdx : currentLessonIndex;
+      const sec = typeof overrideSec === "number" ? overrideSec : Math.max(0, Math.floor(pendingResumeSeconds || 0));
+      const lessonObj = lessons[idx] || {};
       try {
         let history = JSON.parse(localStorage.getItem("fch_watch_history")) || [];
         if (!Array.isArray(history)) history = [];
@@ -414,7 +534,10 @@
         history.unshift({
           courseId: courseId,
           lastWatchedAt: Date.now(),
-          lastLessonIndex: currentLessonIndex
+          lastLessonIndex: idx,
+          lastTimestamp: sec,
+          lastVideoId: lessonObj.videoId || "",
+          lastLessonTitle: lessonObj.title || ("Lesson " + (idx + 1))
         });
         localStorage.setItem("fch_watch_history", JSON.stringify(history));
       } catch (e) {}
@@ -988,6 +1111,10 @@
         studySeekBar.value = pct;
         studySeekBar.style.setProperty("--seek-pct", pct + "%");
       }
+      if (isPlayingNow) {
+        pendingResumeSeconds = Math.floor(cur || 0);
+        saveCourseResume(false);
+      }
     }
 
     function startStudyTimer() {
@@ -1272,9 +1399,12 @@
     function selectLesson(idx) {
       if (idx < 0 || idx >= lessons.length) return;
       hideErrorOverlay();
+      pendingResumeSeconds = 0;
+      hasAppliedInitialResume = true;
       currentStatusLabel = "Loading...";
       highlightActiveLesson(idx);
       setLessonStatus("Loading...", "is-buffering");
+      saveCourseResume(true, idx, 0);
 
       if (!ytPlayer || !playerReady) return;
 
@@ -1489,13 +1619,34 @@
               videoId: vid
             };
           });
-          currentLessonIndex =
-            typeof event.target.getPlaylistIndex === "function"
-              ? Math.max(0, event.target.getPlaylistIndex())
-              : 0;
+          const cid = currentCourse ? (currentCourse.id || currentCourse.name) : "";
+          const restored = cid ? getInitialResumeForCourse(cid, lessons) : { lessonIndex: 0, timestamp: 0 };
+          currentLessonIndex = Math.max(0, Math.min(lessons.length - 1, restored.lessonIndex));
+          if (restored.timestamp > 0 && pendingResumeSeconds <= 0) {
+            pendingResumeSeconds = restored.timestamp;
+          }
           renderPlaylist();
+          highlightActiveLesson(currentLessonIndex);
+          updateFacadeForLesson(currentLessonIndex);
           enrichPlaylistTitlesFromOEmbed(playlistIds);
+
+          const curPlIdx = typeof event.target.getPlaylistIndex === "function" ? event.target.getPlaylistIndex() : 0;
+          if (curPlIdx !== currentLessonIndex && lessons[currentLessonIndex] && lessons[currentLessonIndex].videoId) {
+            hasAppliedInitialResume = true;
+            if (pendingAutoPlayAfterRemount && typeof event.target.loadVideoById === "function") {
+              event.target.loadVideoById({ videoId: lessons[currentLessonIndex].videoId, startSeconds: pendingResumeSeconds || 0 });
+            } else if (typeof event.target.cueVideoById === "function") {
+              event.target.cueVideoById({ videoId: lessons[currentLessonIndex].videoId, startSeconds: pendingResumeSeconds || 0 });
+            }
+          }
         }
+      }
+
+      if (!hasAppliedInitialResume && pendingResumeSeconds > 1 && typeof event.target.seekTo === "function") {
+        hasAppliedInitialResume = true;
+        try {
+          event.target.seekTo(pendingResumeSeconds, true);
+        } catch (e) {}
       }
 
       if (pendingAutoPlayAfterRemount) {
@@ -1541,8 +1692,10 @@
 
       switch (event.data) {
         case YT.PlayerState.PLAYING:
+          clearTimeout(slowBufferingTimer);
+          setSlowBannerVisible(false);
           hideErrorOverlay();
-          recordWatchHistory();
+          saveCourseResume(true);
           playerViewMode = "normal";
           suggestionsHiddenByUser = false;
           setFacadeVisible(false);
@@ -1552,12 +1705,21 @@
           syncSuggestionToggleButtons("playing");
           if (studyStateTag) studyStateTag.textContent = "Playing";
           setLessonStatus("Now Playing", "is-playing");
+          if (window.FCHAnalytics && currentCourse) {
+            const lessonObj = lessons[currentLessonIndex] || {};
+            window.FCHAnalytics.track("video_play", {
+              course_id: String(currentCourse.id || currentCourse.name || ""),
+              course_title: String(currentCourse.name || ""),
+              lesson_title: String(lessonObj.title || ("Lesson " + (currentLessonIndex + 1)))
+            }, String(currentCourse.id || currentCourse.name) + ":" + currentLessonIndex);
+          }
           break;
         case YT.PlayerState.PAUSED:
           setStudyLoading(false);
           syncPlayPauseUI(false);
           stopStudyTimer();
           updateStudyProgress();
+          saveCourseResume(true);
           if (playerViewMode === "normal" && suggestionsHiddenByUser) {
             setFacadeVisible(true);
           } else {
@@ -1569,6 +1731,11 @@
           setLessonStatus("Paused", "is-paused");
           break;
         case YT.PlayerState.BUFFERING:
+          clearTimeout(slowBufferingTimer);
+          slowBufferingTimer = setTimeout(function () {
+            if (!navigator.onLine) showOfflinePlayerError();
+            else setSlowBannerVisible(true);
+          }, 7000);
           setFacadeVisible(false);
           setStudyLoading(true);
           syncSuggestionToggleButtons("buffering");
@@ -1580,6 +1747,14 @@
           syncPlayPauseUI(false);
           stopStudyTimer();
           updateStudyProgress();
+          if (window.FCHAnalytics && currentCourse) {
+            const lessonObj = lessons[currentLessonIndex] || {};
+            window.FCHAnalytics.track("video_complete", {
+              course_id: String(currentCourse.id || currentCourse.name || ""),
+              course_title: String(currentCourse.name || ""),
+              lesson_title: String(lessonObj.title || ("Lesson " + (currentLessonIndex + 1)))
+            }, String(currentCourse.id || currentCourse.name) + ":end:" + currentLessonIndex);
+          }
           playerViewMode = "suggestions";
           suggestionsHiddenByUser = false;
           setFacadeVisible(false);
@@ -1588,6 +1763,11 @@
           setLessonStatus("Completed", "is-ended");
           if (!completedLessons.includes(currentLessonIndex)) {
             toggleCurrentLessonComplete();
+          }
+          if (currentLessonIndex < lessons.length - 1) {
+            saveCourseResume(true, currentLessonIndex + 1, 0);
+          } else {
+            saveCourseResume(true, currentLessonIndex, 0);
           }
           if (!isYouTubePlaylistMode && currentLessonIndex < lessons.length - 1) {
             selectLesson(currentLessonIndex + 1);
@@ -1625,8 +1805,8 @@
       }
     }
 
-    function loadYouTubeIframeApi() {
-      mountYouTubeIframe();
+    function loadYouTubeIframeApi(mountOptions) {
+      mountYouTubeIframe(mountOptions);
 
       if (window.YT && typeof window.YT.Player === "function") {
         ytApiReady = true;
@@ -1642,18 +1822,76 @@
       const existingScript = document.querySelector(
         'script[src="https://www.youtube.com/iframe_api"]'
       );
+      if (!navigator.onLine) {
+        showOfflinePlayerError();
+        return;
+      }
       if (!existingScript) {
         const tag = document.createElement("script");
         tag.src = "https://www.youtube.com/iframe_api";
         tag.async = true;
         tag.onerror = function () {
-          showErrorOverlay(
-            "Player Failed to Load",
-            "Could not connect to the YouTube IFrame Player API. Please check your internet connection."
-          );
+          if (!navigator.onLine) {
+            showOfflinePlayerError();
+          } else {
+            showErrorOverlay(
+              "Player Failed to Load",
+              "Could not connect to the YouTube IFrame Player API. Please check your internet connection."
+            );
+          }
         };
         document.head.appendChild(tag);
       }
+    }
+
+    let slowBufferingTimer = null;
+    function setSlowBannerVisible(visible) {
+      const sb = document.getElementById("playerSlowBanner");
+      if (sb) sb.style.display = visible ? "flex" : "none";
+    }
+
+    function showOfflinePlayerError() {
+      setSlowBannerVisible(false);
+      if (errorTitleEl) errorTitleEl.textContent = "Internet Connection Required";
+      if (errorMsgEl) errorMsgEl.textContent = "This course requires an active internet connection. Please reconnect to the internet and try again.";
+      if (retryBtn) retryBtn.innerHTML = '<i class="fas fa-redo"></i> Retry Connection';
+      const backLink = document.getElementById("errorBackCoursesLink");
+      if (backLink) backLink.style.display = "inline-flex";
+      if (errorNextBtn) errorNextBtn.style.display = "none";
+      if (errorOverlay) errorOverlay.style.display = "flex";
+    }
+
+    document.getElementById("slowRetryVideoBtn")?.addEventListener("click", function () {
+      setSlowBannerVisible(false);
+      if (!navigator.onLine) {
+        showOfflinePlayerError();
+      } else if (typeof loadYouTubeIframeApi === "function") {
+        loadYouTubeIframeApi({
+        lessonIndex: currentLessonIndex,
+        startSeconds: pendingResumeSeconds
+      });
+      }
+    });
+
+    window.addEventListener("offline", function () {
+      showOfflinePlayerError();
+    });
+
+    window.addEventListener("online", function () {
+      if (errorOverlay && errorOverlay.style.display === "flex") {
+        const backLink = document.getElementById("errorBackCoursesLink");
+        if (backLink) backLink.style.display = "none";
+        if (retryBtn) retryBtn.innerHTML = '<i class="fas fa-redo"></i> Retry';
+        errorOverlay.style.display = "none";
+        loadYouTubeIframeApi({
+        lessonIndex: currentLessonIndex,
+        startSeconds: pendingResumeSeconds
+      });
+      }
+    });
+
+    if (!navigator.onLine) {
+      setTimeout(showOfflinePlayerError, 300);
     }
 
     function showEmptyState(title, message) {
@@ -1786,6 +2024,14 @@
 
       bindHeaderActions(currentCourse);
 
+      if (window.FCHAnalytics) {
+        window.FCHAnalytics.track("course_view", {
+          course_id: String(currentCourse.id || currentCourse.name || ""),
+          course_title: String(currentCourse.name || ""),
+          course_category: catText
+        }, String(currentCourse.id || currentCourse.name));
+      }
+
       if (!FreeCourseYouTube.isYouTubeCourse(currentCourse)) {
         showEmptyState(
           currentCourse.name,
@@ -1798,11 +2044,21 @@
       if (emptyStateEl) emptyStateEl.style.display = "none";
 
       lessons = buildInitialLessons(currentCourse);
-      currentLessonIndex = 0;
+      const cid = currentCourse.id || currentCourse.name;
+      const initialResume = getInitialResumeForCourse(cid, lessons);
+      currentLessonIndex = initialResume.lessonIndex;
+      pendingResumeSeconds = initialResume.timestamp;
       renderPlaylist();
-      updateFacadeForLesson(0);
+      highlightActiveLesson(currentLessonIndex);
+      updateFacadeForLesson(currentLessonIndex);
       bindCustomStudyControlsOnce();
       setLessonStatus("Loading Player...", "is-buffering");
+
+      window.addEventListener("pagehide", function () { saveCourseResume(true); });
+      window.addEventListener("beforeunload", function () { saveCourseResume(true); });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) saveCourseResume(true);
+      });
 
       if (prevBtn) {
         prevBtn.addEventListener("click", function () {
@@ -1828,7 +2084,10 @@
         });
       }
 
-      loadYouTubeIframeApi();
+      loadYouTubeIframeApi({
+        lessonIndex: currentLessonIndex,
+        startSeconds: pendingResumeSeconds
+      });
     });
   })();
 </script>

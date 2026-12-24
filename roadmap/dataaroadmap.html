@@ -1041,6 +1041,11 @@
             }
         }
     </style>
+  <link rel="manifest" href="../manifest.webmanifest"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <meta name="apple-mobile-web-app-title" content="FreeCourseHub"/>
+  <link rel="stylesheet" href="../css_files/pwa.css?v=20261224-nav"/>
 </head>
 <body class="roadmap-page">
 
@@ -1052,13 +1057,7 @@
             </a>
 
             <!-- Desktop Links -->
-            <ul class="nav-links">
-                <li><a href="../index.html">Home</a></li>
-                <li><a href="../sections/Courses.html">Courses</a></li>
-                <li><a href="../sections/blog.html" class="active">Blog & Roadmaps</a></li>
-                <li><a href="../sections/contact.html">Contact</a></li>
-                <li><a href="../sections/favorites.html">Favorites ❤️</a></li>
-            </ul>
+            <ul class="nav-links"></ul>
 
             <div class="nav-right-tools">
                 <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Theme">
@@ -1379,38 +1378,7 @@
     <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
     <div class="mobile-menu-drawer" id="mobileMenuDrawer">
         <div class="drawer-handle"></div>
-        <ul class="drawer-links">
-            <li>
-                <a href="../sections/blog.html">
-                    <i class="fas fa-newspaper"></i>
-                    <span>Blog & Roadmaps</span>
-                </a>
-            </li>
-            <li>
-                <a href="../sections/contact.html">
-                    <i class="fas fa-envelope"></i>
-                    <span>Contact Us</span>
-                </a>
-            </li>
-            <li>
-                <a href="../sections/about.html">
-                    <i class="fas fa-info-circle"></i>
-                    <span>About Us</span>
-                </a>
-            </li>
-            <li>
-                <a href="../sections/privacy-policy.html">
-                    <i class="fas fa-shield-alt"></i>
-                    <span>Privacy Policy</span>
-                </a>
-            </li>
-            <li>
-                <button type="button" onclick="toggleTheme(); closeDrawer();">
-                    <i class="fas fa-moon"></i>
-                    <span>Change Theme (Dark/Light)</span>
-                </button>
-            </li>
-        </ul>
+        <ul class="drawer-links"></ul>
     </div>
 
     <!-- Back to Top Button -->
@@ -1524,5 +1492,9 @@
         }
     </script>
     <script src="../js_files/theme.js"></script>
+    <script src="../js_files/footer.js"></script>
+    <script src="../js_files/analytics.js"></script>
+<script src="../js_files/navigation.js?v=20261224-nav"></script>
+<script src="../js_files/pwa.js?v=20261224-nav"></script>
 </body>
 </html>

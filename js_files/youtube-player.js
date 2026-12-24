@@ -451,6 +451,9 @@
     }
 
     function deleteCategory(name) {
+        if (String(name || "").trim().toLowerCase() === "other") {
+            return { ok: false, message: "The default \"Other\" category cannot be deleted." };
+        }
         const all = getAllCategories();
         const target = all.find(function (c) { return c.name === name; });
         if (target && target.count > 0) {
@@ -503,7 +506,52 @@
         }
     ];
 
+    const DEFAULT_SITE_SETTINGS = {
+        // A. Website Appearance
+        siteTitle: "FreeCourseHub",
+        logoUrl: "",
+        primaryColor: "#4f46e5",
+        defaultTheme: "light",
+        fontFamily: "system",
+        // B. Homepage
+        heroHeading: "Learn New Skills For Free",
+        heroSubheading: "Curated, verified free courses in Programming, AI, Data Analytics, Design & more.",
+        heroPrimaryBtnText: "Explore Courses",
+        heroImage: "",
+        showFeaturedFirst: true,
+        coursesPerPage: 6,
+        // C. Navigation Menu
+        navItems: [
+            { id: "home", label: "Home", href: "index.html", visible: true },
+            { id: "courses", label: "Courses", href: "sections/Courses.html", visible: true },
+            { id: "favorites", label: "My Learning", href: "sections/favorites.html", visible: true },
+            { id: "blog", label: "Blog", href: "sections/blog.html", visible: true },
+            { id: "about", label: "About", href: "sections/about.html", visible: true },
+            { id: "contact", label: "Contact", href: "sections/contact.html", visible: true }
+        ],
+        // D. General Settings
+        seoTitle: "FreeCourseHub - Free Online Learning Directory",
+        tagline: "Curated, verified free online courses and learning roadmaps.",
+        defaultLanguage: "Hindi",
+        copyrightText: "© 2026 FreeCourseHub. All rights reserved."
+    };
+
+    const remoteState = {
+        synced: false,
+        coursesMap: null,
+        categoriesList: null,
+        contactCards: null,
+        siteSettings: null
+    };
+
+    function getSiteSettings() {
+        return Object.assign({}, DEFAULT_SITE_SETTINGS, remoteState.siteSettings || {});
+    }
+
     function getContactCards() {
+        if (Array.isArray(remoteState.contactCards) && remoteState.contactCards.length > 0) {
+            return remoteState.contactCards.map(function (c) { return Object.assign({}, c); });
+        }
         try {
             const saved = JSON.parse(localStorage.getItem(CONTACT_CONFIG_KEY));
             if (Array.isArray(saved) && saved.length === 4) {
@@ -515,25 +563,193 @@
 
     function saveContactCards(cards) {
         if (!Array.isArray(cards)) return;
+        remoteState.contactCards = cards.map(function (c) { return Object.assign({}, c); });
         try {
             localStorage.setItem(CONTACT_CONFIG_KEY, JSON.stringify(cards));
         } catch (e) {}
     }
 
+    function computeMergedCourses(includeHidden) {
+        const masterRef = getMasterCoursesRef();
+        if (!masterRef && !global.__baseAllCoursesMasterData) return [];
+        if (!global.__baseAllCoursesMasterData && masterRef) {
+            global.__baseAllCoursesMasterData = masterRef.slice();
+        }
+        const baseList = global.__baseAllCoursesMasterData || [];
+
+        let combined = [];
+        if (remoteState.synced && remoteState.coursesMap) {
+            const seenIds = {};
+            const remoteItems = [];
+            Object.keys(remoteState.coursesMap).forEach(function (cid) {
+                const item = remoteState.coursesMap[cid];
+                if (item && !item.deleted) {
+                    remoteItems.push(Object.assign({}, item, { id: item.id || cid }));
+                }
+                seenIds[cid] = true;
+            });
+
+            const baseRemaining = baseList
+                .filter(function (b) { return !seenIds[b.id || b.name]; })
+                .map(function (b, idx) {
+                    return Object.assign({}, b, {
+                        visible: b.visible !== false,
+                        featured: Boolean(b.featured),
+                        order: typeof b.order === "number" ? b.order : 1000 + idx
+                    });
+                });
+
+            combined = remoteItems.concat(baseRemaining);
+        } else {
+            const deletedIds = loadDeletedCourseIds();
+            const customList = loadCustomCourses();
+            combined = customList
+                .concat(baseList)
+                .filter(function (c) { return !deletedIds.includes(c.id || c.name); })
+                .map(applyCourseOverrides);
+        }
+
+        if (!includeHidden) {
+            combined = combined.filter(function (c) { return c.visible !== false; });
+        }
+
+        const settings = getSiteSettings();
+        combined.sort(function (a, b) {
+            if (!includeHidden && settings.showFeaturedFirst) {
+                const fa = a.featured ? 1 : 0;
+                const fb = b.featured ? 1 : 0;
+                if (fa !== fb) return fb - fa;
+            }
+            const oa = typeof a.order === "number" ? a.order : 99999;
+            const ob = typeof b.order === "number" ? b.order : 99999;
+            if (oa !== ob) return oa - ob;
+            return 0;
+        });
+
+        return combined;
+    }
+
+    function getAllCourses(includeHidden) {
+        return computeMergedCourses(Boolean(includeHidden));
+    }
+
     function syncMergedCourses() {
         const masterRef = getMasterCoursesRef();
         if (!masterRef) return;
-        if (!global.__baseAllCoursesMasterData) {
-            global.__baseAllCoursesMasterData = masterRef.slice();
-        }
-        const deletedIds = loadDeletedCourseIds();
-        const customList = loadCustomCourses();
-        const combined = customList
-            .concat(global.__baseAllCoursesMasterData)
-            .filter(function (c) { return !deletedIds.includes(c.id || c.name); })
-            .map(applyCourseOverrides);
+        const visibleCourses = computeMergedCourses(false);
         masterRef.length = 0;
-        Array.prototype.push.apply(masterRef, combined);
+        Array.prototype.push.apply(masterRef, visibleCourses);
+        try {
+            global.dispatchEvent(new CustomEvent("fch:catalog-updated", {
+                detail: {
+                    courses: visibleCourses,
+                    settings: getSiteSettings()
+                }
+            }));
+        } catch (e) {}
+    }
+
+    function setRemoteState(partial) {
+        if (!partial || typeof partial !== "object") return;
+        remoteState.synced = true;
+        if (partial.coursesMap !== undefined) remoteState.coursesMap = partial.coursesMap;
+        if (partial.categoriesList !== undefined) remoteState.categoriesList = partial.categoriesList;
+        if (partial.contactCards !== undefined) remoteState.contactCards = partial.contactCards;
+        if (partial.siteSettings !== undefined) remoteState.siteSettings = partial.siteSettings;
+        syncMergedCourses();
+    }
+
+    function getAllCategoriesEnhanced(includeHidden) {
+        const map = {};
+        const remoteCats = Array.isArray(remoteState.categoriesList) ? remoteState.categoriesList : null;
+
+        if (remoteCats) {
+            remoteCats.forEach(function (cat, idx) {
+                if (cat && cat.name && !cat.deleted) {
+                    map[cat.name] = {
+                        id: cat.id || cat.name,
+                        name: cat.name,
+                        icon: cat.icon || "fas fa-folder",
+                        image: cat.image || "",
+                        order: typeof cat.order === "number" ? cat.order : idx,
+                        visible: cat.visible !== false,
+                        count: 0,
+                        isCustom: true
+                    };
+                }
+            });
+        } else {
+            const customList = loadCustomCategories();
+            customList.forEach(function (cat, idx) {
+                if (cat && cat.name) {
+                    map[cat.name] = {
+                        id: cat.id || cat.name,
+                        name: cat.name,
+                        icon: cat.icon || "fas fa-folder",
+                        image: cat.image || "",
+                        order: typeof cat.order === "number" ? cat.order : idx,
+                        visible: cat.visible !== false,
+                        count: 0,
+                        isCustom: true
+                    };
+                }
+            });
+        }
+
+        const hasOther = Object.keys(map).some(function (k) {
+            return k.toLowerCase() === "other" || (map[k] && map[k].id === "other");
+        });
+        if (!hasOther) {
+            map["Other"] = {
+                id: "other",
+                name: "Other",
+                icon: "fas fa-folder-open",
+                image: "",
+                order: 9999,
+                visible: true,
+                count: 0,
+                isDefault: true,
+                isCustom: false
+            };
+        } else {
+            Object.keys(map).forEach(function (k) {
+                if (k.toLowerCase() === "other" || (map[k] && map[k].id === "other")) {
+                    map[k].id = "other";
+                    map[k].isDefault = true;
+                }
+            });
+        }
+
+        const courses = getAllCourses(Boolean(includeHidden));
+        courses.forEach(function (c) {
+            const cats = Array.isArray(c.category) ? c.category : [c.category || "General"];
+            cats.forEach(function (catName) {
+                const clean = String(catName || "").trim();
+                if (!clean) return;
+                if (!map[clean]) {
+                    map[clean] = {
+                        id: clean.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+                        name: clean,
+                        icon: "fas fa-layer-group",
+                        image: "",
+                        order: 1000,
+                        visible: true,
+                        count: 0,
+                        isCustom: false
+                    };
+                }
+                map[clean].count += 1;
+            });
+        });
+
+        let result = Object.keys(map).map(function (k) { return map[k]; });
+        if (!includeHidden) {
+            result = result.filter(function (c) { return c.visible !== false; });
+        }
+        result.sort(function (a, b) {
+            return (a.order || 0) - (b.order || 0);
+        });
+        return result;
     }
 
     if (document.readyState === "loading") {
@@ -557,14 +773,18 @@
         saveCustomCourse: saveCustomCourse,
         updateCourse: updateCourse,
         deleteCourse: deleteCourse,
-        getAllCategories: getAllCategories,
+        getAllCourses: getAllCourses,
+        getAllCategories: getAllCategoriesEnhanced,
         addCategory: addCategory,
         updateCategory: updateCategory,
         deleteCategory: deleteCategory,
         getContactCards: getContactCards,
         saveContactCards: saveContactCards,
+        getSiteSettings: getSiteSettings,
+        setRemoteState: setRemoteState,
         syncMergedCourses: syncMergedCourses,
-        DEFAULT_THUMBNAIL_FALLBACK: DEFAULT_THUMBNAIL_FALLBACK
+        DEFAULT_THUMBNAIL_FALLBACK: DEFAULT_THUMBNAIL_FALLBACK,
+        DEFAULT_SITE_SETTINGS: DEFAULT_SITE_SETTINGS
     };
 
     var PERSONAL_COURSES_KEY = "fch_personal_courses";

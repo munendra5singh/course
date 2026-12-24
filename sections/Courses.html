@@ -35,11 +35,16 @@
 
   <!-- Icons -->
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon.png"/>
-  <link rel="apple-touch-icon" sizes="180x180" href="../favicon.png"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="../image/icons/apple-touch-icon.png"/>
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="../css_files/style.css"/>
+  <link rel="stylesheet" href="../css_files/style.css?v=20261224"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
+  <link rel="manifest" href="../manifest.webmanifest"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <meta name="apple-mobile-web-app-title" content="FreeCourseHub"/>
+  <link rel="stylesheet" href="../css_files/pwa.css?v=20261224-nav"/>
 </head>
 <body class="courses-page">
 
@@ -50,13 +55,7 @@
       <i class="fas fa-graduation-cap"></i> FreeCourseHub
     </a>
     <!-- Desktop Links -->
-    <ul class="nav-links">
-      <li><a href="../index.html">Home</a></li>
-      <li><a class="active" href="../sections/Courses.html">Courses</a></li>
-      <li><a href="../sections/blog.html">Blog</a></li>
-      <li><a href="../sections/contact.html">Contact</a></li>
-      <li><a href="../sections/favorites.html">My Learning</a></li>
-    </ul>
+    <ul class="nav-links"></ul>
     <div class="nav-right-group">
       <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Theme">
         <i class="fas fa-moon"></i>
@@ -95,9 +94,42 @@
   <div class="course-grid" id="allCourseGrid"></div>
 </section>
 
-<!-- Accordion Category Section -->
+<!-- Compact Horizontal Category Discovery Section -->
 <section class="course-cat-section" aria-label="Course Categories">
-  <div class="course-cat-stack" id="courseCategoryStack"></div>
+  <div class="course-cat-header">
+    <div class="course-cat-title-group">
+      <h2 class="course-cat-heading">Explore Categories</h2>
+      <p class="course-cat-subheading" id="courseCatSubheading">Swipe or tap to filter courses</p>
+    </div>
+    <div class="course-cat-header-actions">
+      <button type="button" class="course-cat-reset-btn" id="courseCatResetBtn" hidden>
+        <i class="fas fa-times-circle"></i> <span>All</span>
+      </button>
+      <button type="button" class="course-cat-viewall-btn" id="courseCatViewAllBtn" aria-expanded="false" aria-controls="courseCatAllPanel">
+        <i class="fas fa-th-large"></i> <span>View All</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Compact Horizontal Scrollable Category Strip -->
+  <div class="course-cat-scroll-wrap" id="courseCatScrollWrap">
+    <div class="course-cat-strip-row" id="courseCategoryStack" role="tablist" aria-label="Course categories"></div>
+  </div>
+
+  <!-- Expandable All Categories Panel / Mobile Bottom Sheet -->
+  <div class="course-cat-all-backdrop" id="courseCatAllBackdrop" hidden></div>
+  <div class="course-cat-all-panel" id="courseCatAllPanel" role="dialog" aria-label="All Categories" hidden>
+    <div class="course-cat-all-head">
+      <div>
+        <h3>All Categories</h3>
+        <span>Choose a category to filter courses or share</span>
+      </div>
+      <button type="button" class="course-cat-all-close" id="courseCatAllCloseBtn" aria-label="Close all categories">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    <div class="course-cat-all-grid" id="courseCatAllGrid"></div>
+  </div>
 </section>
 
 <!-- All Courses Grid (Always displayed below Category Strips by default) -->
@@ -266,44 +298,21 @@
 <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
 <div class="mobile-menu-drawer" id="mobileMenuDrawer">
   <div class="drawer-handle"></div>
-  <ul class="drawer-links">
-    <li>
-      <a href="../sections/blog.html">
-        <i class="fas fa-newspaper"></i>
-        <span>Blog &amp; Roadmaps</span>
-      </a>
-    </li>
-    <li>
-      <a href="../sections/contact.html">
-        <i class="fas fa-envelope"></i>
-        <span>Contact Us</span>
-      </a>
-    </li>
-    <li>
-      <a href="../sections/about.html">
-        <i class="fas fa-info-circle"></i>
-        <span>About Us</span>
-      </a>
-    </li>
-    <li>
-      <a href="../sections/privacy-policy.html">
-        <i class="fas fa-shield-alt"></i>
-        <span>Privacy Policy</span>
-      </a>
-    </li>
-    <li>
-      <button onclick="toggleTheme(); closeDrawer();" type="button">
-        <i class="fas fa-moon"></i>
-        <span>Change Theme (Dark/Light)</span>
-      </button>
-    </li>
-  </ul>
+  <ul class="drawer-links"></ul>
 </div>
 
 <!-- Scripts -->
 <script src="../js_files/all_courses.js"></script>
 <script src="../js_files/youtube-player.js"></script>
 <script src="../js_files/theme.js"></script>
+<script src="../js_files/footer.js"></script>
+<script src="../js_files/analytics.js"></script>
+<script src="../js_files/navigation.js?v=20261224-nav"></script>
+<script src="../js_files/pwa.js?v=20261224-nav"></script>
+<script src="../js_files/firebase-config.js" type="module"></script>
+<script src="../js_files/site-sync.js?v=20261224-nav" type="module"></script>
+<script src="../js_files/push-config.js"></script>
+<script src="../js_files/push-notifications.js" type="module"></script>
 
 <script>
   const grid = document.getElementById("allCourseGrid");
@@ -480,38 +489,57 @@
     `;
   }
 
-  function getUniqueCategoryNames() {
-    const uniqueCats = [];
+  function getUniqueCategoryItems() {
+    const items = [];
     const seen = new Set();
+    const totalCount = typeof allCoursesMasterData !== "undefined" ? allCoursesMasterData.length : 0;
+    items.push({ name: "All", icon: "fas fa-th-large", count: totalCount });
+    seen.add("all");
+
     if (typeof FreeCourseYouTube !== "undefined" && typeof FreeCourseYouTube.getAllCategories === "function") {
       FreeCourseYouTube.getAllCategories().forEach(catObj => {
         const name = String(catObj.name || "").trim();
         const key = name.toLowerCase();
         if (name && !seen.has(key)) {
           seen.add(key);
-          uniqueCats.push(name);
+          const customIcon = catObj.icon && catObj.icon !== "fas fa-layer-group" && catObj.icon !== "fas fa-folder"
+            ? catObj.icon
+            : getCategoryIconClass(name);
+          items.push({
+            name: name,
+            icon: customIcon,
+            count: typeof catObj.count === "number" ? catObj.count : 0
+          });
         }
       });
     } else if (typeof allCoursesMasterData !== "undefined") {
+      const counts = {};
       allCoursesMasterData.forEach(c => {
         const cats = Array.isArray(c.category) ? c.category : [c.category || ""];
         cats.forEach(cat => {
           const name = String(cat || "").trim();
           const key = name.toLowerCase();
-          if (name && !seen.has(key)) {
-            seen.add(key);
-            uniqueCats.push(name);
+          if (name) {
+            counts[key] = (counts[key] || 0) + 1;
+            if (!seen.has(key)) {
+              seen.add(key);
+              items.push({ name: name, icon: getCategoryIconClass(name), count: 0 });
+            }
           }
         });
       });
+      items.forEach(it => {
+        if (it.name !== "All") it.count = counts[it.name.toLowerCase()] || 0;
+      });
     }
-    return ["All"].concat(uniqueCats);
+    return items;
   }
 
   function getCategoryIconClass(catName) {
     const key = String(catName || "").trim().toLowerCase();
     const iconMap = {
       "all": "fas fa-th-large",
+      "other": "fas fa-folder-open",
       "web development": "fas fa-code",
       "programming": "fas fa-laptop-code",
       "data analytics": "fas fa-chart-line",
@@ -558,72 +586,162 @@
     }
   }
 
+  function openAllCategoriesPanel() {
+    const panel = document.getElementById("courseCatAllPanel");
+    const backdrop = document.getElementById("courseCatAllBackdrop");
+    const viewAllBtn = document.getElementById("courseCatViewAllBtn");
+    if (panel) panel.hidden = false;
+    if (backdrop) backdrop.hidden = false;
+    if (viewAllBtn) viewAllBtn.setAttribute("aria-expanded", "true");
+  }
+
+  function closeAllCategoriesPanel() {
+    const panel = document.getElementById("courseCatAllPanel");
+    const backdrop = document.getElementById("courseCatAllBackdrop");
+    const viewAllBtn = document.getElementById("courseCatViewAllBtn");
+    if (panel) panel.hidden = true;
+    if (backdrop) backdrop.hidden = true;
+    if (viewAllBtn) viewAllBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function selectCategory(catName, fromSheet = false) {
+    if (!catName || catName.toLowerCase() === "all") {
+      expandedCategory = null;
+    } else if (!fromSheet && expandedCategory !== null && expandedCategory.toLowerCase() === catName.toLowerCase()) {
+      expandedCategory = null;
+    } else {
+      expandedCategory = catName;
+    }
+    closeAllCategoriesPanel();
+    renderCourseAccordion();
+    renderCatalogAllCourses();
+
+    if (window.FCHAnalytics) {
+      window.FCHAnalytics.track("course_filter", {
+        course_category: String(expandedCategory || "All")
+      }, String(expandedCategory || "All"));
+    }
+
+    // Scroll active pill smoothly into view in horizontal strip
+    if (categoryStack) {
+      const targetName = expandedCategory || "All";
+      const activePill = Array.from(categoryStack.querySelectorAll(".course-cat-pill"))
+        .find(el => (el.getAttribute("data-category") || "").toLowerCase() === targetName.toLowerCase());
+      if (activePill && typeof activePill.scrollIntoView === "function") {
+        activePill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
+    }
+  }
+
   function renderCourseAccordion() {
     if (!categoryStack || typeof allCoursesMasterData === "undefined") return;
 
-    const allCats = getUniqueCategoryNames();
-    const favorites = getFavorites();
-    categoryStack.innerHTML = "";
+    const allCats = getUniqueCategoryItems();
+    const subEl = document.getElementById("courseCatSubheading");
+    const resetBtn = document.getElementById("courseCatResetBtn");
+    const allGrid = document.getElementById("courseCatAllGrid");
+    const viewAllBtn = document.getElementById("courseCatViewAllBtn");
+    const closeAllBtn = document.getElementById("courseCatAllCloseBtn");
+    const backdrop = document.getElementById("courseCatAllBackdrop");
+    const activeCat = expandedCategory && expandedCategory.toLowerCase() !== "all" ? expandedCategory : null;
 
-    allCats.forEach(catName => {
-      const isExpanded = expandedCategory !== null && expandedCategory.toLowerCase() === catName.toLowerCase();
-      const itemWrap = document.createElement("div");
-      itemWrap.className = "course-cat-accordion-item" + (isExpanded ? " is-expanded" : "");
-
-      const strip = document.createElement("div");
-      strip.className = "course-cat-strip" + (isExpanded ? " active" : "");
-
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "course-cat-rect-btn" + (isExpanded ? " active" : "");
-      btn.setAttribute("data-category", catName);
-      btn.setAttribute("aria-expanded", String(isExpanded));
-      btn.innerHTML = `
-        <span class="cat-strip-icon" aria-hidden="true"><i class="${getCategoryIconClass(catName)}"></i></span>
-        <span class="cat-strip-name"></span>
-      `;
-      btn.querySelector(".cat-strip-name").textContent = catName;
-
-      btn.addEventListener("click", () => {
-        if (expandedCategory !== null && expandedCategory.toLowerCase() === catName.toLowerCase()) {
-          expandedCategory = null;
-        } else {
-          expandedCategory = catName;
-        }
-        renderCourseAccordion();
+    if (subEl) {
+      subEl.textContent = activeCat
+        ? `Showing: ${activeCat}`
+        : "Swipe or tap to filter courses";
+    }
+    if (resetBtn) {
+      resetBtn.hidden = !activeCat;
+      resetBtn.onclick = () => selectCategory("All");
+    }
+    if (viewAllBtn && !viewAllBtn.dataset.bound) {
+      viewAllBtn.dataset.bound = "1";
+      viewAllBtn.addEventListener("click", () => {
+        const panel = document.getElementById("courseCatAllPanel");
+        if (panel && panel.hidden) openAllCategoriesPanel();
+        else closeAllCategoriesPanel();
       });
+    }
+    if (closeAllBtn && !closeAllBtn.dataset.bound) {
+      closeAllBtn.dataset.bound = "1";
+      closeAllBtn.addEventListener("click", closeAllCategoriesPanel);
+    }
+    if (backdrop && !backdrop.dataset.bound) {
+      backdrop.dataset.bound = "1";
+      backdrop.addEventListener("click", closeAllCategoriesPanel);
+    }
 
-      const shareBtn = document.createElement("button");
-      shareBtn.type = "button";
-      shareBtn.className = "cat-strip-share-btn";
-      shareBtn.title = "Share " + catName;
-      shareBtn.setAttribute("aria-label", "Share " + catName + " category");
-      shareBtn.innerHTML = '<i class="fas fa-share-alt"></i>';
-      shareBtn.addEventListener("click", (e) => shareCategory(e, catName));
+    // 1. Render Compact Horizontal Scrollable Pills
+    categoryStack.innerHTML = "";
+    allCats.forEach(catObj => {
+      const catName = catObj.name;
+      const isSelected = activeCat
+        ? activeCat.toLowerCase() === catName.toLowerCase()
+        : catName === "All";
 
-      strip.appendChild(btn);
-      strip.appendChild(shareBtn);
-      itemWrap.appendChild(strip);
-
-      if (isExpanded) {
-        const matched = catName === "All"
-          ? allCoursesMasterData
-          : allCoursesMasterData.filter(c => {
-              const cats = Array.isArray(c.category) ? c.category : [c.category || ""];
-              return cats.some(cat => String(cat || "").trim().toLowerCase() === catName.toLowerCase());
-            });
-
-        const panel = document.createElement("div");
-        panel.className = "course-cat-panel";
-        const inlineGrid = document.createElement("div");
-        inlineGrid.className = "course-grid";
-        inlineGrid.innerHTML = matched.map(course => buildCourseCardHtml(course, favorites)).join("");
-        panel.appendChild(inlineGrid);
-        itemWrap.appendChild(panel);
-      }
-
-      categoryStack.appendChild(itemWrap);
+      const pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "course-cat-pill" + (isSelected ? " active" : "");
+      pill.setAttribute("role", "tab");
+      pill.setAttribute("aria-selected", String(isSelected));
+      pill.setAttribute("data-category", catName);
+      pill.innerHTML = `
+        <span class="cat-pill-icon" aria-hidden="true"><i class="${catObj.icon}"></i></span>
+        <span class="cat-pill-name"></span>
+        <span class="cat-pill-count">${catObj.count}</span>
+      `;
+      pill.querySelector(".cat-pill-name").textContent = catName;
+      pill.addEventListener("click", () => selectCategory(catName, false));
+      categoryStack.appendChild(pill);
     });
+
+    // 2. Render Compact All Categories Grid inside Expandable Sheet/Panel
+    if (allGrid) {
+      allGrid.innerHTML = "";
+      allCats.forEach(catObj => {
+        const catName = catObj.name;
+        const isSelected = activeCat
+          ? activeCat.toLowerCase() === catName.toLowerCase()
+          : catName === "All";
+
+        const card = document.createElement("div");
+        card.className = "course-cat-sheet-card" + (isSelected ? " active" : "");
+        card.setAttribute("role", "button");
+        card.setAttribute("tabindex", "0");
+        card.setAttribute("data-category", catName);
+
+        const countLabel = catObj.count === 1 ? "1 Course" : `${catObj.count} Courses`;
+        card.innerHTML = `
+          <span class="cat-sheet-icon" aria-hidden="true"><i class="${catObj.icon}"></i></span>
+          <div class="cat-sheet-info">
+            <strong class="cat-sheet-name"></strong>
+            <span class="cat-sheet-count"></span>
+          </div>
+          <button type="button" class="cat-card-share-btn" title="Share ${catName}" aria-label="Share ${catName} category">
+            <i class="fas fa-share-alt"></i>
+          </button>
+        `;
+        card.querySelector(".cat-sheet-name").textContent = catName;
+        card.querySelector(".cat-sheet-count").textContent = countLabel;
+
+        const shareBtn = card.querySelector(".cat-card-share-btn");
+        if (shareBtn) {
+          shareBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            shareCategory(e, catName);
+          });
+        }
+
+        card.addEventListener("click", () => selectCategory(catName, true));
+        card.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectCategory(catName, true);
+          }
+        });
+        allGrid.appendChild(card);
+      });
+    }
   }
 
   // Search Results Section & Category Accordion State
@@ -671,8 +789,14 @@
     });
 
     if (data.length === 0) {
+      if (window.FCHAnalytics) {
+        window.FCHAnalytics.trackSearchDebounced(trimmed, 0, expandedCategory || "All");
+      }
       grid.innerHTML = '<div class="empty-message" style="grid-column: 1 / -1; text-align: center; padding: 28px 16px;"><h3>No matching courses found</h3><p style="color: var(--text-muted, #64748b);">Try a different keyword or browse categories below.</p></div>';
       return;
+    }
+    if (window.FCHAnalytics) {
+      window.FCHAnalytics.trackSearchDebounced(trimmed, data.length, expandedCategory || "All");
     }
     grid.innerHTML = data.map(course => buildCourseCardHtml(course, favorites)).join("");
   }
@@ -707,12 +831,24 @@
     });
   }
 
-  // Render All Public Courses below Category Strips by default
+  // Render Public Courses below Category Grid (filtered by selected category when active)
   const catalogAllGrid = document.getElementById("catalogAllCourseGrid");
   function renderCatalogAllCourses() {
     if (typeof allCoursesMasterData === "undefined" || !catalogAllGrid) return;
     const favorites = getFavorites();
-    catalogAllGrid.innerHTML = allCoursesMasterData.map(course => buildCourseCardHtml(course, favorites)).join("");
+    const activeCat = expandedCategory && expandedCategory.toLowerCase() !== "all" ? expandedCategory : null;
+    const filtered = activeCat
+      ? allCoursesMasterData.filter(c => {
+          const cats = Array.isArray(c.category) ? c.category : [c.category || ""];
+          return cats.some(cat => String(cat || "").trim().toLowerCase() === activeCat.toLowerCase());
+        })
+      : allCoursesMasterData;
+
+    if (filtered.length === 0) {
+      catalogAllGrid.innerHTML = '<div class="empty-message" style="grid-column: 1 / -1; text-align: center; padding: 32px 16px;"><h3>No courses in this category yet</h3><p style="color: var(--text-muted, #64748b);">Try selecting another category above.</p></div>';
+      return;
+    }
+    catalogAllGrid.innerHTML = filtered.map(course => buildCourseCardHtml(course, favorites)).join("");
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -724,6 +860,12 @@
     renderCourseAccordion();
     renderCatalogAllCourses();
     renderAllCourses();
+
+    window.addEventListener("fch:catalog-updated", () => {
+      if (typeof renderCourseAccordion === "function") renderCourseAccordion();
+      renderCatalogAllCourses();
+      renderAllCourses(searchInput ? searchInput.value : "");
+    });
 
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) {

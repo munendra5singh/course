@@ -1,13 +1,83 @@
 import { db, auth } from './firebase-config.js';
-import { doc, onSnapshot, updateDoc, arrayUnion, getDoc } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
-import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
+import {
+    doc,
+    collection,
+    setDoc,
+    updateDoc,
+    deleteDoc,
+    getDoc,
+    getDocs,
+    onSnapshot,
+    serverTimestamp
+} from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
+import { signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
 
-// Expose Firebase Auth helpers cleanly for Admin Panel (contact.html)
+/**
+ * Verify whether the signed-in Firebase user is authorized to access Admin Panel.
+ * Supports Firebase Custom Claims (admin / role) and Firestore admins/config docs.
+ */
+export async function verifyAdminAccess(user) {
+    if (!user) {
+        return { authorized: false, reason: "Authentication required." };
+    }
+
+    try {
+        const tokenResult = await user.getIdTokenResult();
+        const claims = (tokenResult && tokenResult.claims) || {};
+
+        if (claims.admin === false || (claims.role && claims.role !== "admin")) {
+            return { authorized: false, reason: "Access denied. This account does not have administrator privileges." };
+        }
+        if (claims.admin === true || claims.role === "admin") {
+            return { authorized: true };
+        }
+    } catch (err) {
+        console.warn("Unable to inspect Firebase token claims:", err);
+    }
+
+    // Check optional Firestore admin authorization records if present
+    try {
+        const adminDocSnap = await getDoc(doc(db, "admins", user.uid));
+        if (adminDocSnap.exists()) {
+            const data = adminDocSnap.data() || {};
+            if (data.active === false || data.isAdmin === false || (data.role && data.role !== "admin")) {
+                return { authorized: false, reason: "Access denied. This account is not an authorized administrator." };
+            }
+            return { authorized: true };
+        }
+
+        const configSnap = await getDoc(doc(db, "config", "admins"));
+        if (configSnap.exists()) {
+            const cfg = configSnap.data() || {};
+            const allowedUids = Array.isArray(cfg.uids) ? cfg.uids : [];
+            const allowedEmails = Array.isArray(cfg.emails)
+                ? cfg.emails.map(e => String(e).toLowerCase())
+                : [];
+            const userEmail = String(user.email || "").toLowerCase();
+            if (!allowedUids.includes(user.uid) && !allowedEmails.includes(userEmail)) {
+                return { authorized: false, reason: "Access denied. This account is not authorized as an administrator." };
+            }
+            return { authorized: true };
+        }
+    } catch (err) {
+        if (err && err.code === "permission-denied") {
+            return { authorized: false, reason: "Access denied. This account is not an authorized administrator." };
+        }
+        console.warn("Firestore admin check skipped:", err && err.code ? err.code : err);
+    }
+
+    // Default-deny: never authorize when no admin claim or admin record exists
+    return { authorized: false, reason: "Access denied. This account does not have administrator privileges." };
+}
+
+// Expose Firebase Auth helpers cleanly for Admin Panel (contact.html) and Admin Login
 window.FCHFirebaseAuth = {
     getCurrentUser: () => auth.currentUser,
     signIn: (email, password) => signInWithEmailAndPassword(auth, email, password),
     signOut: () => signOut(auth),
-    onAuthStateChanged: (cb) => onAuthStateChanged(auth, cb)
+    sendPasswordReset: (email) => sendPasswordResetEmail(auth, email),
+    onAuthStateChanged: (cb) => onAuthStateChanged(auth, cb),
+    verifyAdminAccess
 };
 
 const grid = document.getElementById('followerGrid');
@@ -30,61 +100,180 @@ const dummyUsers = [
 function createCard(name, gender) {
     const card = document.createElement('div');
     card.className = 'follower-card';
-    card.innerHTML = `
-        <div class="inner-box">${gender.toLowerCase() === "female" ? "👩‍💻" : "👨‍💻"}</div>
-        <div class="name-text">${name}</div>
-    `;
+    const inner = document.createElement('div');
+    inner.className = 'inner-box';
+    inner.textContent = String(gender || "").toLowerCase() === "female" ? "👩‍💻" : "👨‍💻";
+    const nameEl = document.createElement('div');
+    nameEl.className = 'name-text';
+    nameEl.textContent = String(name || "");
+    card.append(inner, nameEl);
     return card;
 }
 
-// 1. FRONTEND: Real-time Data Sync (Home aur Contact dono ke liye optimized)
-onSnapshot(doc(db, "community", "members"), (docSnap) => {
-    let firebaseCount = 0;
-    const followers = docSnap.exists() ? (docSnap.data().followers || []) : [];
-    firebaseCount = followers.length;
-
-    // A. AGAR GRID HAI (Yani user Contact page par hai)
-    if (grid) {
-        grid.innerHTML = ""; 
-        
-        // Sabse pehle Firebase wale add karein (Naya follower top par)
-        if (firebaseCount > 0) {
-            [...followers].reverse().forEach(user => grid.appendChild(createCard(user.name, user.gender)));
+async function hashPhoneToFollowerKey(phone) {
+    const clean = String(phone || "").trim();
+    try {
+        if (window.crypto && window.crypto.subtle) {
+            const bytes = new TextEncoder().encode("fch_follower_v1:" + clean);
+            const buf = await window.crypto.subtle.digest("SHA-256", bytes);
+            const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+            return "f_" + hex.slice(0, 24);
         }
-        
-        // Uske baad Dummy list niche dikhegi
+    } catch (e) {}
+    return "f_" + btoa(clean).replace(/[^a-zA-Z0-9]/g, "").slice(0, 24);
+}
+
+function updatePublicCommunityUI(publicFollowers) {
+    const activeList = Array.isArray(publicFollowers)
+        ? publicFollowers.filter(u => u && u.active !== false)
+        : [];
+    const firebaseCount = activeList.length;
+
+    if (grid) {
+        grid.innerHTML = "";
+        if (firebaseCount > 0) {
+            [...activeList].reverse().forEach(user => grid.appendChild(createCard(user.name, user.gender)));
+        }
         dummyUsers.forEach(user => grid.appendChild(createCard(user.name, user.gender)));
     }
 
-    // B. TOTAL COUNT UPDATE (Yeh dono pages par chalega bina error ke)
     const totalCount = firebaseCount + dummyUsers.length;
-
-    // 1. Contact Page Counter Update (ID target)
     const memberCountEl = document.getElementById('memberCount');
-    if (memberCountEl) {
-        memberCountEl.innerText = totalCount;
-    }
+    if (memberCountEl) memberCountEl.innerText = totalCount;
 
-    // 2. Home Page Counter Update (Class target - Naya Badge)
-    const homeCounters = document.querySelectorAll('.memberCount');
-    if (homeCounters.length > 0) {
-        homeCounters.forEach(el => {
-            el.innerText = totalCount;
-        });
-    }
-}, (error) => {
-    console.warn("Firestore community listener error:", error && error.code ? error.code : error);
-    const fallbackTotal = dummyUsers.length;
-    const memberCountEl = document.getElementById('memberCount');
-    if (memberCountEl && (!memberCountEl.innerText || memberCountEl.innerText === "0")) {
-        memberCountEl.innerText = fallbackTotal;
-    }
     document.querySelectorAll('.memberCount').forEach(el => {
-        if (!el.innerText || el.innerText === "0") el.innerText = fallbackTotal;
+        el.innerText = totalCount;
     });
+}
+
+// 1. FRONTEND: Public Non-PII Real-time Sync (reads community_public only — never phone/email)
+onSnapshot(collection(db, "community_public"), (snapshot) => {
+    const publicFollowers = [];
+    snapshot.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        if (d.active !== false) {
+            publicFollowers.push({ name: d.name || "", gender: d.gender || "male", active: true });
+        }
+    });
+    updatePublicCommunityUI(publicFollowers);
+}, (error) => {
+    console.warn("Firestore public community listener error:", error && error.code ? error.code : error);
+    updatePublicCommunityUI([]);
 });
 
-// 2. ADMIN PANEL: List Render (Firebase)
+function getWorkerBaseUrl() {
+    try {
+        const cfg = window.FCH_PUSH_CONFIG || {};
+        const remote =
+            typeof window.FreeCourseYouTube !== "undefined" &&
+            typeof window.FreeCourseYouTube.getSiteSettings === "function"
+                ? window.FreeCourseYouTube.getSiteSettings()
+                : {};
+        const raw = String((remote && remote.pushWorkerUrl) || cfg.workerUrl || "").trim().replace(/\/+$/, "");
+        if (!raw || raw.includes("YOUR_SUBDOMAIN")) return "";
+        return raw;
+    } catch (e) {
+        return "";
+    }
+}
+
+// 2. ADMIN PANEL: Safe Migration & Merged Fetch (Private community_followers + Legacy community/members)
+window.migrateLegacyFollowersToSeparated = async function() {
+    const report = { ok: false, legacyCount: 0, migrated: 0, verifiedCount: 0, errors: [] };
+    try {
+        const legacySnap = await getDoc(doc(db, "community", "members"));
+        if (!legacySnap.exists()) {
+            report.ok = true;
+            return report;
+        }
+        const legacyList = Array.isArray(legacySnap.data().followers) ? legacySnap.data().followers : [];
+        report.legacyCount = legacyList.length;
+
+        for (let i = 0; i < legacyList.length; i++) {
+            const u = legacyList[i];
+            const cleanPhone = String((u && u.phone) || "").trim();
+            const cleanName = String((u && u.name) || "").trim().toUpperCase();
+            if (!cleanName || !/^[0-9]{10}$/.test(cleanPhone)) {
+                report.errors.push(`Invalid legacy record at index ${i}`);
+                continue;
+            }
+            const key = await hashPhoneToFollowerKey(cleanPhone);
+            const privRef = doc(db, "community_followers", key);
+            const pubRef = doc(db, "community_public", key);
+            const existing = await getDoc(privRef);
+            if (!existing.exists()) {
+                await setDoc(privRef, {
+                    followerKey: key,
+                    name: cleanName,
+                    phone: cleanPhone,
+                    gender: u.gender === "female" ? "female" : "male",
+                    active: true,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
+                await setDoc(pubRef, {
+                    followerKey: key,
+                    name: cleanName,
+                    gender: u.gender === "female" ? "female" : "male",
+                    active: true,
+                    updatedAt: serverTimestamp()
+                });
+                report.migrated++;
+            }
+        }
+
+        if (report.errors.length > 0) {
+            console.warn("Legacy follower migration aborted with record errors:", report.errors);
+            return report;
+        }
+        const privSnap = await getDocs(collection(db, "community_followers"));
+        report.verifiedCount = privSnap.size;
+        report.ok = report.verifiedCount >= report.legacyCount;
+        return report;
+    } catch (err) {
+        report.errors.push(err && err.message ? err.message : "Migration failed");
+        return report;
+    }
+};
+
+window.getFollowersFirebase = async function() {
+    const mergedByPhone = new Map();
+    try {
+        const privSnap = await getDocs(collection(db, "community_followers"));
+        privSnap.forEach((docSnap) => {
+            const d = docSnap.data() || {};
+            if (d.active !== false && d.phone) {
+                mergedByPhone.set(String(d.phone), {
+                    followerKey: docSnap.id,
+                    name: d.name || "",
+                    phone: d.phone || "",
+                    gender: d.gender || "male"
+                });
+            }
+        });
+    } catch (e) {}
+
+    try {
+        const legacySnap = await getDoc(doc(db, "community", "members"));
+        if (legacySnap.exists()) {
+            const legacy = Array.isArray(legacySnap.data().followers) ? legacySnap.data().followers : [];
+            legacy.forEach((u) => {
+                if (u && u.phone && !mergedByPhone.has(String(u.phone))) {
+                    mergedByPhone.set(String(u.phone), {
+                        followerKey: null,
+                        name: u.name || "",
+                        phone: u.phone || "",
+                        gender: u.gender || "male",
+                        legacyOnly: true
+                    });
+                }
+            });
+        }
+    } catch (e) {}
+
+    return Array.from(mergedByPhone.values());
+};
+
 window.renderListFirebase = async function() {
     const listDisplayEl = document.getElementById('listDisplay');
     if (!listDisplayEl) return;
@@ -94,9 +283,9 @@ window.renderListFirebase = async function() {
     listDisplay.innerHTML = '<tr><td colspan="4">Loading...</td></tr>';
     
     try {
-        const docSnap = await getDoc(doc(db, "community", "members"));
-        if (docSnap.exists()) {
-            const data = docSnap.data().followers || [];
+        await window.migrateLegacyFollowersToSeparated();
+        const data = await window.getFollowersFirebase();
+        if (data.length > 0) {
             listDisplay.innerHTML = '';
             data.forEach((user, index) => {
                 const row = document.createElement('tr');
@@ -132,13 +321,23 @@ window.renderListFirebase = async function() {
 // 3. ADMIN PANEL: Remove Follower
 window.removeFollowerFirebase = async function(index) {
     try {
+        const list = await window.getFollowersFirebase();
+        if (index < 0 || index >= list.length) return;
+        const target = list[index];
+        const key = target.followerKey || (target.phone ? await hashPhoneToFollowerKey(target.phone) : null);
+        if (key) {
+            await deleteDoc(doc(db, "community_followers", key)).catch(() => {});
+            await deleteDoc(doc(db, "community_public", key)).catch(() => {});
+        }
         const docRef = doc(db, "community", "members");
         const docSnap = await getDoc(docRef);
-        if (!docSnap.exists()) return;
-        const followers = Array.isArray(docSnap.data().followers) ? [...docSnap.data().followers] : [];
-        if (index < 0 || index >= followers.length) return;
-        followers.splice(index, 1);
-        await updateDoc(docRef, { followers: followers });
+        if (docSnap.exists()) {
+            const legacy = Array.isArray(docSnap.data().followers) ? docSnap.data().followers : [];
+            const filtered = legacy.filter((u) => String(u && u.phone) !== String(target.phone));
+            if (filtered.length !== legacy.length) {
+                await updateDoc(docRef, { followers: filtered });
+            }
+        }
         if (typeof window.renderListFirebase === "function") window.renderListFirebase();
     } catch (err) {
         console.warn("Failed to remove follower:", err);
@@ -149,10 +348,12 @@ window.removeFollowerFirebase = async function(index) {
 // 4. ADMIN PANEL: Export Excel
 window.exportToExcelFirebase = async function() {
     try {
-        const docSnap = await getDoc(doc(db, "community", "members"));
-        const data = docSnap.exists() ? (docSnap.data().followers || []) : [];
+        const data = await window.getFollowersFirebase();
         let csv = 'Name,Phone,Gender\n';
-        data.forEach(u => csv += `${u.name},${u.phone},${u.gender}\n`);
+        data.forEach(u => {
+            const safe = (v) => '"' + String(v || "").replace(/"/g, '""') + '"';
+            csv += `${safe(u.name)},${safe(u.phone)},${safe(u.gender)}\n`;
+        });
         const blob = new Blob([csv], { type: 'text/csv' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -165,7 +366,27 @@ window.exportToExcelFirebase = async function() {
     }
 };
 
-// 5. Add Follower (टॉगल बटन सपोर्ट के साथ अपडेटेड)
+// 5. Add Follower & Unfollow (Verified via Trusted Cloudflare Worker Backend)
+window.unfollowCommunityUser = async function() {
+    try {
+        const followerKey = localStorage.getItem("fch_follower_key");
+        const followerProof = localStorage.getItem("fch_follower_proof");
+        const workerBase = getWorkerBaseUrl();
+        if (!followerKey || !followerProof || !workerBase) return false;
+        const res = await fetch(`${workerBase}/api/community/unfollow`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ followerKey, followerProof })
+        });
+        if (!res.ok) return false;
+        localStorage.setItem("fch_is_following", "false");
+        return true;
+    } catch (err) {
+        console.warn("Unfollow failed:", err);
+        return false;
+    }
+};
+
 window.addFollower = async function() {
     const nameInput = document.getElementById('userName');
     const phoneInput = document.getElementById('userPhone');
@@ -182,17 +403,37 @@ window.addFollower = async function() {
         return;
     }
 
+    const workerBase = getWorkerBaseUrl();
+    if (!workerBase) {
+        alert("Follower registration backend is not configured yet. Please deploy the Cloudflare Worker and set workerUrl in push-config.js.");
+        return;
+    }
+
     try {
-        const docRef = doc(db, "community", "members");
-        const docSnap = await getDoc(docRef);
-        const followers = docSnap.exists() ? (docSnap.data().followers || []) : [];
-        
-        if (followers.find(f => f.phone === phone)) {
+        const res = await fetch(`${workerBase}/api/community/follow`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                name,
+                phone,
+                gender,
+                followerProof: localStorage.getItem("fch_follower_proof") || ""
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && data.duplicate) {
             alert("⚠️ यह नंबर पहले से रजिस्टर्ड है!");
             return;
         }
+        if (!res.ok || !data.ok) {
+            throw new Error(data.error || "Registration failed");
+        }
 
-        await updateDoc(docRef, { followers: arrayUnion({ name, phone, gender }) });
+        try {
+            localStorage.setItem("fch_follower_key", data.followerKey);
+            localStorage.setItem("fch_follower_proof", data.followerProof);
+            localStorage.setItem("fch_is_following", "true");
+        } catch (e) {}
         
         const popup = document.getElementById('followPopup');
         if (popup) popup.style.display = 'none';
@@ -205,6 +446,19 @@ window.addFollower = async function() {
         }
 
         window.triggerToast(name);
+        if (window.FCHAnalytics) {
+            window.FCHAnalytics.track("course_follow", {
+                method: "community_form"
+            }, "follow_" + Date.now());
+        }
+        if (window.FCHPush && typeof window.FCHPush.promptNotificationOptInAfterFollow === "function") {
+            setTimeout(() => {
+                window.FCHPush.promptNotificationOptInAfterFollow({
+                    followerPhone: phone,
+                    followerName: name
+                });
+            }, 600);
+        }
     } catch (err) {
         console.warn("Failed to add follower:", err);
         alert("Unable to save follower right now. Please check your internet connection or try again later.");

@@ -36,11 +36,16 @@
 
   <!-- Icons -->
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon.png"/>
-  <link rel="apple-touch-icon" sizes="180x180" href="../favicon.png"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="../image/icons/apple-touch-icon.png"/>
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="../css_files/style.css"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
+  <link rel="manifest" href="../manifest.webmanifest"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <meta name="apple-mobile-web-app-title" content="FreeCourseHub"/>
+  <link rel="stylesheet" href="../css_files/pwa.css?v=20261224-nav"/>
 </head>
 <body class="favorites-page">
 <!-- Top Navigation (Desktop standard, Mobile compact) -->
@@ -50,13 +55,7 @@
 <i class="fas fa-graduation-cap"></i> FreeCourseHub
             </a>
 <!-- Desktop Links -->
-<ul class="nav-links">
-<li><a href="../index.html">Home</a></li>
-<li><a href="../sections/Courses.html">Courses</a></li>
-<li><a href="../sections/blog.html">Blog</a></li>
-<li><a href="../sections/contact.html">Contact</a></li>
-<li><a class="active" href="../sections/favorites.html">My Learning</a></li>
-</ul>
+<ul class="nav-links"></ul>
 <div class="nav-right-tools">
 <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Theme">
 <i class="fas fa-moon"></i>
@@ -241,38 +240,7 @@
 <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
 <div class="mobile-menu-drawer" id="mobileMenuDrawer">
 <div class="drawer-handle"></div>
-<ul class="drawer-links">
-<li>
-<a href="../sections/blog.html">
-<i class="fas fa-newspaper"></i>
-<span>Blog &amp; Roadmaps</span>
-</a>
-</li>
-<li>
-<a href="../sections/contact.html">
-<i class="fas fa-envelope"></i>
-<span>Contact Us</span>
-</a>
-</li>
-<li>
-<a href="../sections/about.html">
-<i class="fas fa-info-circle"></i>
-<span>About Us</span>
-</a>
-</li>
-<li>
-<a href="../sections/privacy-policy.html">
-<i class="fas fa-shield-alt"></i>
-<span>Privacy Policy</span>
-</a>
-</li>
-<li>
-<button onclick="toggleTheme(); closeDrawer();" type="button">
-<i class="fas fa-moon"></i>
-<span>Change Theme (Dark/Light)</span>
-</button>
-</li>
-</ul>
+<ul class="drawer-links"></ul>
 </div>
 <!-- Scripts -->
 <script>
@@ -602,7 +570,15 @@
         }
     </script>
 <script src="../js_files/theme.js"></script>
+<script src="../js_files/footer.js"></script>
+<script src="../js_files/analytics.js"></script>
+<script src="../js_files/navigation.js?v=20261224-nav"></script>
+<script src="../js_files/pwa.js?v=20261224-nav"></script>
 <script src="../js_files/all_courses.js"></script>
 <script src="../js_files/youtube-player.js"></script>
+<script src="../js_files/firebase-config.js" type="module"></script>
+<script src="../js_files/site-sync.js?v=20261224-nav" type="module"></script>
+<script src="../js_files/push-config.js"></script>
+<script src="../js_files/push-notifications.js" type="module"></script>
 </body>
 </html>

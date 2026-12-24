@@ -50,11 +50,25 @@ function toggleFavorite(event, courseId) {
     if (icon) {
         icon.className = isAdded ? "fas fa-heart" : "far fa-heart";
     }
+    if (window.FCHAnalytics) {
+        window.FCHAnalytics.track("course_favorite", {
+            course_id: String(courseId),
+            action: isAdded ? "add" : "remove"
+        }, String(courseId) + ":" + isAdded);
+    }
 }
 
 function shareCourse(event, courseId, name) {
     event.preventDefault();
     event.stopPropagation();
+
+    if (window.FCHAnalytics) {
+        window.FCHAnalytics.track("course_share", {
+            content_type: "course",
+            item_id: String(courseId || name || ""),
+            item_name: String(name || "")
+        }, String(courseId || name));
+    }
     
     const shareUrl = `${window.location.origin}/share.html?id=${encodeURIComponent(courseId)}`;
     
@@ -74,6 +88,15 @@ function shareCourse(event, courseId, name) {
         alert("Course Link: " + shareUrl);
     }
 }
+function escapeThemeHtml(str) {
+    return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 // 3. MASTER RENDERER (IQ 1000 सुधार: अब यह रेंडर होने के बाद True रिटर्न करता है)
 function renderCourses(containerId, filterCategory = null) {
     const container = document.getElementById(containerId);
@@ -95,20 +118,23 @@ function renderCourses(containerId, filterCategory = null) {
         const imgAttrs = (typeof FreeCourseYouTube !== 'undefined')
             ? FreeCourseYouTube.getCourseImageAttrs(course)
             : `src="${course.img}"`;
+        const safeId = escapeThemeHtml(course.id);
+        const safeName = escapeThemeHtml(course.name);
+        const safeDesc = escapeThemeHtml(course.desc);
         return `
-        <div class="course-card" data-id="${course.id}" style="position: relative; transition: all 0.4s ease;">
+        <div class="course-card" data-id="${safeId}" style="position: relative; transition: all 0.4s ease;">
             <div style="position: absolute; top: 10px; right: 10px; display: flex; gap: 5px; z-index: 10;">
-                <button class="fav-btn" onclick="toggleFavorite(event, '${course.id}')" style="background: rgba(255,255,255,0.8); border: none; border-radius: 50%; width: 35px; height: 35px; cursor: pointer;">
+                <button class="fav-btn" onclick="toggleFavorite(event, '${safeId}')" style="background: rgba(255,255,255,0.8); border: none; border-radius: 50%; width: 35px; height: 35px; cursor: pointer;">
                     <i class="${favs.includes(course.id) ? 'fas' : 'far'} fa-heart" style="color: #ef4444;"></i>
                 </button>
-                <button class="share-btn" onclick="shareCourse(event, '${course.id}', '${course.name}')" style="background: rgba(255,255,255,0.8); border: none; border-radius: 50%; width: 35px; height: 35px; cursor: pointer;">
+                <button class="share-btn" onclick="shareCourse(event, '${safeId}', '${safeName}')" style="background: rgba(255,255,255,0.8); border: none; border-radius: 50%; width: 35px; height: 35px; cursor: pointer;">
                     <i class="fas fa-share-alt" style="color: #3b82f6;"></i>
                 </button>
             </div>
-            <img ${imgAttrs} alt="${course.name}" style="width: 100%; height: 180px; object-fit: cover;">
+            <img ${imgAttrs} alt="${safeName}" style="width: 100%; height: 180px; object-fit: cover;">
             <div style="padding: 15px;">
-                <h3>${course.name}</h3>
-                <p>${course.desc}</p>
+                <h3>${safeName}</h3>
+                <p>${safeDesc}</p>
                 <a ${linkAttrs} class="course-btn">Start Learning</a>
             </div>
         </div>
