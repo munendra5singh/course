@@ -123,43 +123,8 @@ async function hashPhoneToFollowerKey(phone) {
     return "f_" + btoa(clean).replace(/[^a-zA-Z0-9]/g, "").slice(0, 24);
 }
 
-function updatePublicCommunityUI(publicFollowers) {
-    const activeList = Array.isArray(publicFollowers)
-        ? publicFollowers.filter(u => u && u.active !== false)
-        : [];
-    const firebaseCount = activeList.length;
-
-    if (grid) {
-        grid.innerHTML = "";
-        if (firebaseCount > 0) {
-            [...activeList].reverse().forEach(user => grid.appendChild(createCard(user.name, user.gender)));
-        }
-        dummyUsers.forEach(user => grid.appendChild(createCard(user.name, user.gender)));
-    }
-
-    const totalCount = firebaseCount + dummyUsers.length;
-    const memberCountEl = document.getElementById('memberCount');
-    if (memberCountEl) memberCountEl.innerText = totalCount;
-
-    document.querySelectorAll('.memberCount').forEach(el => {
-        el.innerText = totalCount;
-    });
-}
-
-// 1. FRONTEND: Public Non-PII Real-time Sync (reads community_public only — never phone/email)
-onSnapshot(collection(db, "community_public"), (snapshot) => {
-    const publicFollowers = [];
-    snapshot.forEach((docSnap) => {
-        const d = docSnap.data() || {};
-        if (d.active !== false) {
-            publicFollowers.push({ name: d.name || "", gender: d.gender || "male", active: true });
-        }
-    });
-    updatePublicCommunityUI(publicFollowers);
-}, (error) => {
-    console.warn("Firestore public community listener error:", error && error.code ? error.code : error);
-    updatePublicCommunityUI([]);
-});
+let realtimePublicFollowers = [];
+let workerPublicFollowers = [];
 
 function getWorkerBaseUrl() {
     try {
@@ -177,58 +142,188 @@ function getWorkerBaseUrl() {
     }
 }
 
-// 2. ADMIN PANEL: Safe Migration & Merged Fetch (Private community_followers + Legacy community/members)
-window.migrateLegacyFollowersToSeparated = async function() {
-    const report = { ok: false, legacyCount: 0, migrated: 0, verifiedCount: 0, errors: [] };
-    try {
-        const legacySnap = await getDoc(doc(db, "community", "members"));
-        if (!legacySnap.exists()) {
-            report.ok = true;
-            return report;
-        }
-        const legacyList = Array.isArray(legacySnap.data().followers) ? legacySnap.data().followers : [];
-        report.legacyCount = legacyList.length;
+function updatePublicCommunityUI() {
+    const firebaseSeen = new Set();
+    const firebaseList = [];
 
-        for (let i = 0; i < legacyList.length; i++) {
-            const u = legacyList[i];
-            const cleanPhone = String((u && u.phone) || "").trim();
-            const cleanName = String((u && u.name) || "").trim().toUpperCase();
-            if (!cleanName || !/^[0-9]{10}$/.test(cleanPhone)) {
-                report.errors.push(`Invalid legacy record at index ${i}`);
-                continue;
-            }
-            const key = await hashPhoneToFollowerKey(cleanPhone);
-            const privRef = doc(db, "community_followers", key);
-            const pubRef = doc(db, "community_public", key);
-            const existing = await getDoc(privRef);
-            if (!existing.exists()) {
-                await setDoc(privRef, {
-                    followerKey: key,
-                    name: cleanName,
-                    phone: cleanPhone,
-                    gender: u.gender === "female" ? "female" : "male",
-                    active: true,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
+    const addIfDistinct = (u) => {
+        if (!u || u.active === false) return;
+        const cleanName = String(u.name || "").trim().toUpperCase();
+        if (!cleanName) return;
+        const gender = String(u.gender || "male").toLowerCase() === "female" ? "female" : "male";
+        const dedupeKey = `${cleanName}|${gender}`;
+        if (firebaseSeen.has(dedupeKey)) return;
+        firebaseSeen.add(dedupeKey);
+        firebaseList.push({ name: cleanName, gender });
+    };
+
+    // Merge real-time community_public + Worker non-PII merged endpoint
+    realtimePublicFollowers.forEach(addIfDistinct);
+    workerPublicFollowers.forEach(addIfDistinct);
+
+    // Keep all existing dummy/demo members without duplicating any identical entry
+    const dummyList = [];
+    const allSeen = new Set(firebaseSeen);
+    dummyUsers.forEach((u) => {
+        const cleanName = String(u.name || "").trim().toUpperCase();
+        const gender = String(u.gender || "male").toLowerCase() === "female" ? "female" : "male";
+        const dedupeKey = `${cleanName}|${gender}`;
+        if (!allSeen.has(dedupeKey)) {
+            allSeen.add(dedupeKey);
+            dummyList.push({ name: cleanName, gender });
+        }
+    });
+
+    if (grid) {
+        grid.innerHTML = "";
+        [...firebaseList].reverse().forEach(user => grid.appendChild(createCard(user.name, user.gender)));
+        dummyList.forEach(user => grid.appendChild(createCard(user.name, user.gender)));
+    }
+
+    const totalCount = firebaseList.length + dummyList.length;
+    const memberCountEl = document.getElementById('memberCount');
+    if (memberCountEl) memberCountEl.innerText = totalCount;
+
+    document.querySelectorAll('.memberCount').forEach(el => {
+        el.innerText = totalCount;
+    });
+}
+
+async function fetchWorkerPublicMembers() {
+    const workerBase = getWorkerBaseUrl();
+    if (!workerBase) return;
+    try {
+        const res = await fetch(`${workerBase}/api/community/public-members`);
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (data && data.ok && Array.isArray(data.members)) {
+            workerPublicFollowers = data.members.map(m => ({
+                name: String((m && m.name) || "").trim().toUpperCase(),
+                gender: (m && m.gender) === "female" ? "female" : "male",
+                active: true
+            })).filter(m => Boolean(m.name));
+            updatePublicCommunityUI();
+        }
+    } catch (e) {}
+}
+
+// 1. FRONTEND: Public Non-PII Real-time Sync (community_public + Worker non-PII merged followers)
+onSnapshot(collection(db, "community_public"), (snapshot) => {
+    const publicFollowers = [];
+    snapshot.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        if (d.active !== false) {
+            publicFollowers.push({ name: d.name || "", gender: d.gender || "male", active: true });
+        }
+    });
+    realtimePublicFollowers = publicFollowers;
+    updatePublicCommunityUI();
+}, (error) => {
+    console.warn("Firestore public community listener error:", error && error.code ? error.code : error);
+    realtimePublicFollowers = [];
+    updatePublicCommunityUI();
+});
+
+fetchWorkerPublicMembers();
+
+// 2. ADMIN PANEL: Safe Migration & Merged Fetch (Private community_followers + Legacy community/members)
+let legacyFollowersMigratedInSession = false;
+
+window.migrateLegacyFollowersToSeparated = async function(force = false) {
+    const report = { ok: false, legacyCount: 0, migrated: 0, syncedPublic: 0, verifiedCount: 0, errors: [] };
+    if (legacyFollowersMigratedInSession && !force) {
+        report.ok = true;
+        return report;
+    }
+    try {
+        const [privSnap, pubSnap, legacySnap] = await Promise.all([
+            getDocs(collection(db, "community_followers")),
+            getDocs(collection(db, "community_public")),
+            getDoc(doc(db, "community", "members"))
+        ]);
+
+        const existingPrivKeys = new Set();
+        const privActiveList = [];
+        privSnap.forEach((docSnap) => {
+            existingPrivKeys.add(docSnap.id);
+            const d = docSnap.data() || {};
+            if (d.active !== false) {
+                privActiveList.push({
+                    key: docSnap.id,
+                    name: String(d.name || "").trim().toUpperCase(),
+                    gender: d.gender === "female" ? "female" : "male"
                 });
-                await setDoc(pubRef, {
-                    followerKey: key,
-                    name: cleanName,
-                    gender: u.gender === "female" ? "female" : "male",
-                    active: true,
-                    updatedAt: serverTimestamp()
-                });
-                report.migrated++;
             }
+        });
+
+        const existingPubKeys = new Set();
+        pubSnap.forEach((docSnap) => existingPubKeys.add(docSnap.id));
+
+        // A. Migrate legacy community/members -> community_followers + community_public (never deleting community/members)
+        if (legacySnap.exists()) {
+            const legacyList = Array.isArray(legacySnap.data().followers) ? legacySnap.data().followers : [];
+            report.legacyCount = legacyList.length;
+
+            for (let i = 0; i < legacyList.length; i++) {
+                const u = legacyList[i];
+                const cleanPhone = String((u && u.phone) || "").trim();
+                const cleanName = String((u && u.name) || "").trim().toUpperCase();
+                const cleanGender = u && u.gender === "female" ? "female" : "male";
+                if (!cleanName || !/^[0-9]{10}$/.test(cleanPhone)) {
+                    report.errors.push(`Invalid legacy record at index ${i}`);
+                    continue;
+                }
+                const key = await hashPhoneToFollowerKey(cleanPhone);
+
+                if (!existingPrivKeys.has(key)) {
+                    await setDoc(doc(db, "community_followers", key), {
+                        followerKey: key,
+                        name: cleanName,
+                        phone: cleanPhone,
+                        gender: cleanGender,
+                        active: true,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp()
+                    });
+                    existingPrivKeys.add(key);
+                    report.migrated++;
+                }
+
+                if (!existingPubKeys.has(key)) {
+                    await setDoc(doc(db, "community_public", key), {
+                        followerKey: key,
+                        name: cleanName,
+                        gender: cleanGender,
+                        active: true,
+                        updatedAt: serverTimestamp()
+                    });
+                    existingPubKeys.add(key);
+                    report.syncedPublic++;
+                }
+            }
+        }
+
+        // B. Sync any existing active community_followers missing from community_public (non-PII fields only)
+        for (const item of privActiveList) {
+            if (!item.key || !item.name || existingPubKeys.has(item.key)) continue;
+            await setDoc(doc(db, "community_public", item.key), {
+                followerKey: item.key,
+                name: item.name,
+                gender: item.gender,
+                active: true,
+                updatedAt: serverTimestamp()
+            });
+            existingPubKeys.add(item.key);
+            report.syncedPublic++;
         }
 
         if (report.errors.length > 0) {
             console.warn("Legacy follower migration aborted with record errors:", report.errors);
             return report;
         }
-        const privSnap = await getDocs(collection(db, "community_followers"));
-        report.verifiedCount = privSnap.size;
+        report.verifiedCount = existingPrivKeys.size;
         report.ok = report.verifiedCount >= report.legacyCount;
+        if (report.ok) legacyFollowersMigratedInSession = true;
         return report;
     } catch (err) {
         report.errors.push(err && err.message ? err.message : "Migration failed");
@@ -380,6 +475,7 @@ window.unfollowCommunityUser = async function() {
         });
         if (!res.ok) return false;
         localStorage.setItem("fch_is_following", "false");
+        fetchWorkerPublicMembers();
         return true;
     } catch (err) {
         console.warn("Unfollow failed:", err);
@@ -434,6 +530,7 @@ window.addFollower = async function() {
             localStorage.setItem("fch_follower_proof", data.followerProof);
             localStorage.setItem("fch_is_following", "true");
         } catch (e) {}
+        fetchWorkerPublicMembers();
         
         const popup = document.getElementById('followPopup');
         if (popup) popup.style.display = 'none';
