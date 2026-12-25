@@ -783,6 +783,9 @@
       tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--adm-text-muted); padding:20px;"><i class="fas fa-spinner fa-spin"></i> Loading followers from Firebase...</td></tr>';
     }
     try {
+      if (typeof global.migrateLegacyFollowersToSeparated === "function") {
+        await global.migrateLegacyFollowersToSeparated().catch(() => {});
+      }
       const list = await global.getFollowersFirebase();
       followersCache = Array.isArray(list) ? list : [];
       renderAnalytics();
