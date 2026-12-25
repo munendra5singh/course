@@ -243,6 +243,66 @@
         return Object.assign({}, course, ov);
     }
 
+    const PLAYLIST_THUMB_CACHE_KEY = "fch_yt_pl_thumbs_v1";
+    const playlistThumbMemoryCache = Object.create(null);
+    const pendingPlaylistThumbLookups = Object.create(null);
+
+    function getCachedPlaylistThumbnail(playlistId) {
+        if (!playlistId) return "";
+        if (playlistThumbMemoryCache[playlistId]) return playlistThumbMemoryCache[playlistId];
+        try {
+            const stored = JSON.parse(localStorage.getItem(PLAYLIST_THUMB_CACHE_KEY) || "{}");
+            if (stored && typeof stored[playlistId] === "string" && stored[playlistId]) {
+                playlistThumbMemoryCache[playlistId] = stored[playlistId];
+                return stored[playlistId];
+            }
+        } catch (e) {}
+        return "";
+    }
+
+    function setCachedPlaylistThumbnail(playlistId, url) {
+        if (!playlistId || !url) return;
+        playlistThumbMemoryCache[playlistId] = url;
+        try {
+            const stored = JSON.parse(localStorage.getItem(PLAYLIST_THUMB_CACHE_KEY) || "{}");
+            stored[playlistId] = url;
+            localStorage.setItem(PLAYLIST_THUMB_CACHE_KEY, JSON.stringify(stored));
+        } catch (e) {}
+    }
+
+    function resolvePlaylistThumbnailAsync(playlistId) {
+        if (!playlistId) return Promise.resolve("");
+        const cached = getCachedPlaylistThumbnail(playlistId);
+        if (cached) return Promise.resolve(cached);
+        if (pendingPlaylistThumbLookups[playlistId]) return pendingPlaylistThumbLookups[playlistId];
+
+        const oembedUrl =
+            "https://www.youtube.com/oembed?url=" +
+            encodeURIComponent("https://www.youtube.com/playlist?list=" + playlistId) +
+            "&format=json";
+
+        pendingPlaylistThumbLookups[playlistId] = fetch(oembedUrl)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                const thumb = data && typeof data.thumbnail_url === "string" ? data.thumbnail_url : "";
+                if (!thumb) return "";
+                setCachedPlaylistThumbnail(playlistId, thumb);
+                if (typeof document !== "undefined") {
+                    document.querySelectorAll('img[data-yt-pl="' + playlistId + '"]').forEach((img) => {
+                        const cur = img.getAttribute("src") || "";
+                        if (!cur || cur === DEFAULT_THUMBNAIL_FALLBACK || img.getAttribute("data-fb-step") === "pl") {
+                            img.setAttribute("data-fb-step", "2");
+                            img.src = thumb;
+                        }
+                    });
+                }
+                return thumb;
+            })
+            .catch(() => "");
+
+        return pendingPlaylistThumbLookups[playlistId];
+    }
+
     function resolveCourseThumbnail(rawCourse) {
         const course = applyCourseOverrides(rawCourse);
         if (!course) return DEFAULT_THUMBNAIL_FALLBACK;
@@ -250,6 +310,8 @@
         const mode = course.thumbnailMode;
         const customThumb = (course.customThumbnail || "").trim();
         const videoId = extractYouTubeVideoId(course);
+        const parsedYt = parseYouTubeUrl(course.link || "");
+        const playlistId = parsedYt && parsedYt.playlistId ? parsedYt.playlistId : "";
 
         // Priority 1: Explicit custom thumbnail
         if (mode === "custom" && customThumb) {
@@ -264,6 +326,11 @@
             if (videoId) {
                 return getYouTubeThumbnailUrl(videoId, "hqdefault");
             }
+            if (playlistId) {
+                const cachedPlThumb = getCachedPlaylistThumbnail(playlistId);
+                if (cachedPlThumb) return cachedPlThumb;
+                resolvePlaylistThumbnailAsync(playlistId);
+            }
             return DEFAULT_THUMBNAIL_FALLBACK;
         }
 
@@ -275,10 +342,32 @@
         if (!imgEl) return;
         const step = Number(imgEl.getAttribute("data-fb-step") || "0");
         const vid = imgEl.getAttribute("data-yt-vid") || "";
+        const plId = imgEl.getAttribute("data-yt-pl") || "";
+        const curSrc = imgEl.getAttribute("src") || "";
+
+        if (curSrc.includes("https://freecoursehub.xyz/assets/") && !imgEl.getAttribute("data-rel-tried")) {
+            imgEl.setAttribute("data-rel-tried", "1");
+            const prefix = (typeof window !== "undefined" && window.location && window.location.pathname.toLowerCase().includes("/sections/")) ? "../" : "./";
+            imgEl.src = prefix + curSrc.split("https://freecoursehub.xyz/")[1];
+            return;
+        }
 
         if (vid && step === 0) {
             imgEl.setAttribute("data-fb-step", "1");
             imgEl.src = getYouTubeThumbnailUrl(vid, "mqdefault");
+            return;
+        }
+        if (plId && step < 2) {
+            const cachedPl = getCachedPlaylistThumbnail(plId);
+            if (cachedPl) {
+                imgEl.setAttribute("data-fb-step", "2");
+                imgEl.src = cachedPl;
+                return;
+            }
+            imgEl.setAttribute("data-fb-step", "pl");
+            imgEl.onerror = null;
+            imgEl.src = DEFAULT_THUMBNAIL_FALLBACK;
+            resolvePlaylistThumbnailAsync(plId);
             return;
         }
         if (step < 2) {
@@ -292,7 +381,9 @@
         const course = applyCourseOverrides(rawCourse);
         const src = resolveCourseThumbnail(course);
         const vid = extractYouTubeVideoId(course) || "";
-        return 'src="' + src.replace(/"/g, "&quot;") + '" data-yt-vid="' + vid + '" onerror="FreeCourseYouTube.handleThumbnailError(this)"';
+        const parsedYt = parseYouTubeUrl(course.link || "");
+        const plId = parsedYt && parsedYt.playlistId ? parsedYt.playlistId : "";
+        return 'src="' + src.replace(/"/g, "&quot;") + '" data-yt-vid="' + vid + '" data-yt-pl="' + plId + '" onerror="FreeCourseYouTube.handleThumbnailError(this)"';
     }
 
     const DELETED_COURSES_KEY = "fch_deleted_courses";

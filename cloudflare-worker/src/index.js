@@ -140,6 +140,9 @@ function checkUploadRateLimit(key) {
 }
 
 function base64UrlDecodeToBytes(str) {
+  if (typeof str !== "string" || !str || !/^[A-Za-z0-9_-]+$/.test(str)) {
+    throw new Error("Invalid base64url segment");
+  }
   const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
   const bin = atob(padded);
   const bytes = new Uint8Array(bin.length);
@@ -162,56 +165,67 @@ async function getGoogleJwks() {
 }
 
 async function verifyFirebaseAdminBearer(request, env, accessToken) {
-  const authHeader = request.headers.get("Authorization") || "";
-  if (!authHeader.startsWith("Bearer ")) return null;
-  const jwt = authHeader.slice(7).trim();
-  const parts = jwt.split(".");
-  if (parts.length !== 3) return null;
+  try {
+    const authHeader = request.headers.get("Authorization") || "";
+    if (!authHeader.startsWith("Bearer ")) return null;
+    const jwt = authHeader.slice(7).trim();
+    const parts = jwt.split(".");
+    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
 
-  const header = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[0])));
-  const payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[1])));
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (
-    header.alg !== "RS256" ||
-    !header.kid ||
-    payload.aud !== env.FIREBASE_PROJECT_ID ||
-    payload.iss !== `https://securetoken.google.com/${env.FIREBASE_PROJECT_ID}` ||
-    !payload.sub ||
-    typeof payload.exp !== "number" ||
-    payload.exp <= nowSec
-  ) {
+    const header = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[0])));
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[1])));
+    if (
+      !header || typeof header !== "object" || Array.isArray(header) ||
+      !payload || typeof payload !== "object" || Array.isArray(payload)
+    ) {
+      return null;
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      header.alg !== "RS256" ||
+      typeof header.kid !== "string" || !header.kid ||
+      payload.aud !== env.FIREBASE_PROJECT_ID ||
+      payload.iss !== `https://securetoken.google.com/${env.FIREBASE_PROJECT_ID}` ||
+      typeof payload.sub !== "string" || !payload.sub ||
+      typeof payload.exp !== "number" ||
+      payload.exp <= nowSec
+    ) {
+      return null;
+    }
+
+    const jwks = await getGoogleJwks();
+    const jwk = jwks.find((k) => k.kid === header.kid);
+    if (!jwk) return null;
+
+    const cryptoKey = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const sigBytes = base64UrlDecodeToBytes(parts[2]);
+    const signingBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const validSig = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", cryptoKey, sigBytes, signingBytes);
+    if (!validSig) return null;
+
+    if (payload.admin === true || payload.role === "admin") {
+      return { uid: payload.sub };
+    }
+    const adminDoc = await firestoreGetDoc(env.FIREBASE_PROJECT_ID, accessToken, `admins/${payload.sub}`);
+    if (
+      adminDoc &&
+      adminDoc.fields &&
+      adminDoc.fields.active?.booleanValue === true &&
+      adminDoc.fields.role?.stringValue === "admin"
+    ) {
+      return { uid: payload.sub };
+    }
+    return null;
+  } catch (e) {
     return null;
   }
-
-  const jwks = await getGoogleJwks();
-  const jwk = jwks.find((k) => k.kid === header.kid);
-  if (!jwk) return null;
-
-  const cryptoKey = await crypto.subtle.importKey(
-    "jwk",
-    jwk,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["verify"]
-  );
-  const sigBytes = base64UrlDecodeToBytes(parts[2]);
-  const signingBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
-  const validSig = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", cryptoKey, sigBytes, signingBytes);
-  if (!validSig) return null;
-
-  if (payload.admin === true || payload.role === "admin") {
-    return { uid: payload.sub };
-  }
-  const adminDoc = await firestoreGetDoc(env.FIREBASE_PROJECT_ID, accessToken, `admins/${payload.sub}`);
-  if (
-    adminDoc &&
-    adminDoc.fields &&
-    adminDoc.fields.active?.booleanValue === true &&
-    adminDoc.fields.role?.stringValue === "admin"
-  ) {
-    return { uid: payload.sub };
-  }
-  return null;
 }
 
 async function sha256Hex(input) {
